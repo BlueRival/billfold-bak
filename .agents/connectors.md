@@ -1,0 +1,125 @@
+# Connector decisions
+
+Per-vendor decisions made for version 1. The research behind them, with source URLs, is in `vendors/`. Every fact
+below must be confirmed against the vendor's official docs before it is coded (AGENTS.md, "Read the vendor's
+manual"). Items under "Unsettled" are settled by sandbox calls during that connector's milestone; until settled, the
+feature that depends on one is reported as not done.
+
+Default limits below are starting values in each manifest. Hosts override per connection.
+
+## 1. QuickBooks Online (`quickbooks-online`)
+
+- Notes: `vendors/quickbooks-online.md`.
+- Auth: OAuth 2.0 authorization code. Token per company (realm). `tenancy: one_per_grant`. The realm id comes in the
+  callback and is stored in `tenant.tenantId`. Refresh token rotates periodically (`periodic`): always store the one
+  returned. Revoke endpoint exists.
+- Environments: sandbox and production base URLs, chosen by a factory option `environment`.
+- Contacts: Customer and Vendor are separate entities. `contactRoles: separate`; ids composed as `customer:<id>`,
+  `vendor:<id>`.
+- Objects: Account, Customer, Vendor, Item, TaxCode/TaxRate (read), Class, Department (tracking, read), Invoice,
+  CreditMemo, Payment, Bill, VendorCredit, BillPayment, JournalEntry.
+- Sync: queries filter on `MetaData.LastUpdatedTime` (`reliable`). Deletes from Change Data Capture, which reaches
+  back 30 days: `listDeleted` returns `validation_failed` for a `since` older than 30 days.
+- Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
+- Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
+  computed cross-check.
+- Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
+- Minor version: pin the `minorversion` query parameter in one constant; changing it is a reviewed change.
+- Unsettled: the error code returned for a stale `SyncToken` (believed 5010); exact concurrency limit.
+
+## 2. Xero (`xero`)
+
+- Notes: `vendors/xero.md`.
+- Auth: OAuth 2.0 authorization code with PKCE supported. One token reaches every organisation the user connected:
+  `tenancy: many_per_grant`. Tenants from the connections endpoint. Every call sends the `xero-tenant-id` header from
+  the connection's tenant id. Refresh token rotates on every refresh (`every_refresh`).
+- Contacts: one Contact with customer and supplier flags: `contactRoles: combined`.
+- Objects: Accounts, Contacts, Items, TaxRates (read), TrackingCategories with options (read), Invoices (ACCREC
+  invoice, ACCPAY bill), CreditNotes (ACCRECCREDIT credit note, ACCPAYCREDIT vendor credit), Payments (split into
+  Payment and BillPayment by invoice type), ManualJournals.
+- Sync: `If-Modified-Since` header (`reliable` for the documented objects). Deleted and voided documents appear as
+  statuses, so `listDeleted` for documents filters `DELETED` status by modified date; voided ones are updates.
+- Concurrency: none: `optimisticConcurrency: false`.
+- Reports: native trial balance, profit and loss, balance sheet, aged receivables and payables (aged reports are per
+  contact in the API; the connector loops contacts with open balances, or core computes aging: decide by measured call
+  count in the milestone and record it here). Ledger lines from the Journals endpoint, which needs an Advanced plan
+  partner tier: without it, `ledger_line` and computed reports return `plan_restricted`.
+- Limits: 60 per minute per tenant, 5 concurrent per tenant, 5,000 per day per tenant (declared), app-wide minute
+  limit (declared).
+- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values.
+
+## 3. Sage Intacct (`sage-intacct`)
+
+- Notes: `vendors/sage-intacct-rest.md` (REST, the target), `vendors/sage-intacct.md` (legacy XML, reference only).
+- API: the REST API only. The XML API is not used.
+- Auth: OAuth 2.0 authorization code. One company per grant (`one_per_grant`); entity selection, when the company has
+  multiple entities, is a tenant attribute. Client credentials grant comes later.
+- Contacts: customers and vendors separate: `contactRoles: separate`.
+- Objects: GL account, customer, vendor, item, AR invoice, AR adjustment (credit note), AR payment, AP bill, AP
+  adjustment (vendor credit), AP payment, journal entry. Dimensions (department, location, class, project) map to
+  tracking.
+- Account classification: Intacct gives `accountType` (balance sheet or income statement), `normalBalance` and
+  `closingType`. The mapping to the unified `AccountType` needs category data; until settled, accounts map to the
+  coarsest correct type and the gap is listed.
+- Sync: filter on `audit.modifiedDateTime` if the query service allows it (unsettled); otherwise `best_effort`.
+- Reports: computed only.
+- Limits: concurrency 4 per company (plan tier dependent), monthly transaction quota declared.
+- Prerequisite: Intacct developer access and a sandbox company, which have cost and lead time. Milestone M7 is blocked
+  until the owner arranges them.
+- Unsettled: refresh token rotation and lifetime; whether `modifiedDateTime` is filterable; deleted records; the ledger
+  line source (journal entry lines or a GL detail export); classification mapping.
+
+## 4. Zoho Books (`zoho-books`)
+
+- Notes: `vendors/zoho-books-platform.md`, `vendors/zoho-books-objects.md`.
+- Auth: Zoho OAuth 2.0 authorization code. Accounts live in data centers; the callback's `accounts-server` (or the
+  location parameter) picks the accounts and API domain, stored in `credentials.attributes`. One token reaches every
+  organization of the user: `tenancy: many_per_grant`, tenant id = `organization_id`, sent on every call. Refresh
+  tokens do not rotate (`none`).
+- Contacts: one contact with `contact_type` customer or vendor; a contact is one or the other, so `contactRoles:
+  separate` in practice. Confirm in the milestone and record here.
+- Objects: chart of accounts, contacts, items, taxes (read), reporting tags (tracking, read), invoices, credit notes,
+  customer payments, bills, vendor credits, vendor payments, journals.
+- Sync: `last_modified_time` filter where the list endpoint supports it (`best_effort`). No deleted-record feed.
+- Reports: computed. Ledger lines from the account transactions endpoint per account.
+- Limits: 100 per minute per organization, 5 concurrent, daily quota per plan (declared).
+- Unsettled: maximum `per_page` for each list; whether rate-limit responses carry a delay; which lists support the
+  modified filter.
+
+## 5. FreshBooks (`freshbooks`)
+
+- Notes: `vendors/freshbooks.md`.
+- Auth: OAuth 2.0 authorization code. One token per user reaching several businesses and accounts:
+  `tenancy: many_per_grant`. Accounting calls use the `accountId`; some calls use the `businessId`; ledger-style
+  calls (chart of accounts, journal entries, financial reports) use the `business_uuid` from the identity call. All
+  three are tenant attributes. Refresh token rotates on every refresh and only one is live (`every_refresh`).
+- Contacts: clients (customers) and vendors are separate: `contactRoles: separate`.
+- Objects: clients, items, taxes (read), invoices, credit notes, payments, bills, bill vendors, bill payments, journal
+  entries where the API allows writes; expenses are out of scope for version 1. Accounts are read from the chart of
+  accounts where the API exposes them.
+- Sync: `updated_min` search filter (`best_effort`). Deletes via `vis_state` (deleted) on list with a filter.
+- Reports: native profit and loss, balance sheet, trial balance, general ledger, aging (the aging API is labelled
+  alpha). Company home currency and fiscal year start are not stated in the docs; settle in the milestone.
+- Limits: not published. Start with 60 per minute and 4 concurrent per account, mark as a guess in the manifest notes.
+- Unsettled: rate limit numbers; access token lifetime; invoice status as integer or string; expense status values.
+
+## 6. Oracle NetSuite (`netsuite`)
+
+- Notes: `vendors/netsuite.md`.
+- API: REST web services for records, SuiteQL (through the REST query endpoint) for lists, ledger lines and deleted
+  records.
+- Auth: OAuth 2.0 authorization code, account-specific hosts built from the account id (a tenant attribute).
+  `tenancy: one_per_grant`. Machine to machine (JWT bearer) comes later.
+- Contacts: customers and vendors separate: `contactRoles: separate`.
+- Objects: account, customer, vendor, item (read), sales tax item (read), classification, department, location
+  (tracking, read), invoice, credit memo, customer payment, vendor bill, vendor credit, vendor payment, journal entry.
+- Sync: `lastModifiedDate` via SuiteQL (`reliable` if confirmed). Deletes from the `DeletedRecord` table via SuiteQL.
+- Reports: computed. Ledger lines from SuiteQL over transaction accounting lines.
+- Limits: concurrency 2 per account by default (license dependent; hosts override).
+- Unsettled: transaction status codes and their mapping; filtering on `lastModifiedDate`; SuiteQL table and column
+  names for ledger lines; refresh behavior for confidential clients; idempotency support for writes.
+
+## 7. Candidates after version 1
+
+Sage Accounting (Sage Business Cloud Accounting) is the first candidate for a seventh connector. Others are decided
+by the owner.

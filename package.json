@@ -1,0 +1,40 @@
+{
+  "name": "billfold",
+  "version": "0.0.1",
+  "description": "One TypeScript interface for many online accounting systems. Early placeholder: types only, no working code yet.",
+  "keywords": [
+    "accounting",
+    "bookkeeping",
+    "invoices",
+    "general-ledger",
+    "quickbooks",
+    "xero",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "BlueRival Software",
+  "homepage": "https://bluerival.com/billfold",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BlueRival/billfold.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BlueRival/billfold/issues"
+  },
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  }
+}
