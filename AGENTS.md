@@ -17,7 +17,7 @@ of which spec file to read for which work.
 
 ## Status
 
-The scaffold (M0) is built; nothing of the library itself is. Work follows `.agents/roadmap.md` milestone by milestone, in order.
+The scaffold (M0) and the unified model (M1, `src/model/`) are built. No connection can be made yet. Work follows `.agents/roadmap.md` milestone by milestone, in order.
 
 ## Manifest: read before acting
 
