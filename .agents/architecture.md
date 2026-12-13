@@ -11,7 +11,7 @@ uses.
 | `billfold` | `src` | Unified model (schemas and types), runtime (registry, connections, auth coordination, HTTP, limits, retries, pagination), computed reports, `MemoryStore`. |
 | `billfold/connector` | `src/contract` | The connector contract, for people who write connectors. |
 | `billfold/testkit` | `src/testkit` | Mock fetch, fake clock, fixture loader, and the connector contract suite, so third parties can build and verify their own connectors. |
-| `@billfold/quickbooks-online` | `connectors/quickbooks-online` | Connector for QuickBooks Online. |
+| `@billfold/quickbooks` | `connectors/quickbooks` | Connector for QuickBooks Online. |
 | `@billfold/xero` | `connectors/xero` | Connector for Xero. |
 | `@billfold/sage-intacct` | `connectors/sage-intacct` | Connector for Sage Intacct (REST API). |
 | `@billfold/zoho-books` | `connectors/zoho-books` | Connector for Zoho Books. |
@@ -45,7 +45,7 @@ Lower layers never import higher ones.
 ```ts
 const billfold = createBillfold({
   connectors: {          // the host's own route names, each with a configured connector
-    main: quickbooksOnline({ clientId, clientSecret, environment: 'sandbox' }),
+    main: quickbooks({ clientId, clientSecret, environment: 'sandbox' }),
     other: xero({ clientId, clientSecret }),
   },
   store,                 // BillfoldStore, implemented by the host over its database

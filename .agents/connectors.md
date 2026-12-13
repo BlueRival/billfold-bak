@@ -10,9 +10,11 @@ Each section names the connector's first adapter: the version, or set of version
 
 Default limits below are starting values in each adapter. Hosts override per connection.
 
-## 1. QuickBooks Online (`quickbooks-online`)
+## 1. QuickBooks Online (`quickbooks`)
 
-- Notes: `vendors/quickbooks-online.md`.
+- Notes: `vendors/quickbooks.md`.
+- The id `quickbooks` means QuickBooks Online. `quickbooks-desktop` is kept for the desktop product, which is a different
+  system with its own connector if it is ever built. It is not planned.
 - Auth: OAuth 2.0 authorization code. Token per company (realm). `tenancy: one_per_grant`. The realm id comes in the
   callback and is stored in `tenant.tenantId`. Refresh token rotates periodically (`periodic`): always store the one
   returned. Revoke endpoint exists.
