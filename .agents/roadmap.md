@@ -6,13 +6,12 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 
 ## M0. Scaffold
 
-- Do: root `package.json`, `tsconfig.base.json`, ESLint config with the rules in
-  `build-and-test.md` section 5 (including `tallio/no-recursion` with its own tests), vitest config, empty
-  core exporting one trivial function, the dual build, `scripts/` for the CommonJS package marker and ASCII
-  check, `examples/` consumer smoke tests, `metrics.json` and `npm run metrics`, CI workflow file.
-- Done when: `npm run lint`, `npm run build`, `npm test`, `npm run check:package` and `npm run metrics` pass; the three
-  example projects import the trivial function; the recursion rule flags a recursive fixture and passes a loop.
-- Needs first: owner approval of the dev dependencies by name.
+- Do: root `package.json`, the TypeScript, oxlint, Prettier and vitest configs, the lint rules in
+  `build-and-test.md` section 5 with their own tests, core exporting one small function, the build, the consumer
+  checks, `metrics.json` and `npm run metrics`, the pre-commit hook, the CI workflow file.
+- Done when: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`, `npm run typecheck:package` and
+  `npm run metrics` pass; the consumer files import the function with `import` and with `require`; the recursion rule
+  flags a recursive fixture and passes a loop.
 
 ## M1. Unified model
 

@@ -2,17 +2,20 @@
 
 ## 1. Toolchain
 
-- Node.js 22 or newer (`"engines": { "node": ">=22" }`). Node 20 is past end of life.
-- One npm package at the root of the repo. No workspaces.
-- TypeScript, compiled by `tsc` only. No bundler.
+- Node.js 22.18.0 or newer for users of the package. Work on Billfold uses the version in `.nvmrc`.
+- Core is the package at the root of the repo. Each connector is an npm workspace in `connectors/<id>/`; the
+  `workspaces` entry is added with the first connector.
+- TypeScript, compiled by `tsc` only. No bundler. Node.js runs the development scripts (`.mts`) as they are.
 
 ## 2. Dependencies
+
+Every version is exact, never a range, and `package-lock.json` is committed.
 
 Runtime:
 
 | Package | Used by | Why |
 |---|---|---|
-| `zod` ^4 | core, connectors | Schemas and runtime validation. |
+| `zod` | core, connectors | Schemas and runtime validation. |
 
 Development (root `devDependencies`):
 
@@ -20,78 +23,68 @@ Development (root `devDependencies`):
 |---|---|
 | `typescript` | Compiler. |
 | `vitest`, `@vitest/coverage-v8` | Tests and coverage. |
-| `eslint`, `typescript-eslint` | Lint, including the rules in section 5. |
+| `fast-check` | Property tests, for example money conversion. |
+| `oxlint`, `oxlint-tsgolint` | Lint, including the rules that read types. |
+| `prettier` | Formatting. |
+| `husky` | Runs format, lint and type check before a commit. |
 | `@types/node` | Node types. |
-| `publint` | Checks package.json and exports of the built package. |
-| `@arethetypeswrong/cli` | Checks types resolve for ESM and CommonJS consumers. |
 
-Each of these is installed only after the project owner approves it by name. Nothing else is added without the same
-approval (for example a changeset tool for releases, proposed in M12). No mock HTTP library: tests use the testkit's
-mock fetch.
+Nothing is added to these lists without the project owner's approval by name. No mock HTTP library: tests use the
+testkit's mock fetch.
 
 ## 3. Package layout and output
 
 ```
 package.json
-tsconfig.base.json
-tsconfig.json            ESM build
-tsconfig.cjs.json        same, module CommonJS, outDir dist/cjs
+tsconfig.json            type check of everything, writes no files
+tsconfig.build.json      the build
 src/
-  core/
+  index.ts, index.mts    entry point for require, and for import
   testkit/
-  connectors/<id>/
+connectors/<id>/         one package per connector, from M5 on
+lint/                    our own lint rules and checks
+bin/                     build and metrics scripts
 test/
 dist/                    build output, not committed
-  esm/                   ES modules and .d.ts
-  cjs/                   CommonJS and .d.ts, plus package.json {"type":"commonjs"}
 ```
 
-`package.json`, the parts that matter for packaging (each entry point in `architecture.md` section 1 has an `exports`
-entry of this same shape, added when the entry point exists):
+- The library is compiled once, to CommonJS. `package.json` has no `"type"`.
+- Each entry point has an `.mts` file beside its `.ts` file that hands on the same exports, so `import` and `require`
+  in one process share one copy of the library. A second, ESM copy would give two copies of every class.
+- Each entry point in `architecture.md` section 1 has an `exports` entry of this shape, added when the entry point
+  exists:
 
 ```json
 {
-  "name": "tallio",
-  "type": "module",
-  "main": "./dist/cjs/core/index.js",
-  "types": "./dist/cjs/core/index.d.ts",
-  "exports": {
-    ".": {
-      "import": { "types": "./dist/esm/core/index.d.ts", "default": "./dist/esm/core/index.js" },
-      "require": { "types": "./dist/cjs/core/index.d.ts", "default": "./dist/cjs/core/index.js" }
-    }
-  },
-  "homepage": "https://bluerival.com/tallio",
-  "repository": { "type": "git", "url": "git+https://github.com/BlueRival/billfold.git" },
-  "bugs": { "url": "https://github.com/BlueRival/billfold/issues" },
-  "license": "MIT",
-  "files": ["dist"],
-  "sideEffects": false
+  ".": {
+    "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
+    "require": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  }
 }
 ```
 
-The build is two `tsc` runs plus writing `dist/cjs/package.json`. A small Node script in `scripts/` does the last
-step; no extra dependency.
+`npm run build` removes `dist`, then runs `tsc -p tsconfig.build.json` once.
 
 ## 4. TypeScript configuration
 
-`tsconfig.base.json`: `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `noImplicitOverride`,
-`noPropertyAccessFromIndexSignature`, `noFallthroughCasesInSwitch`, `useUnknownInCatchVariables`, `isolatedModules`,
-`verbatimModuleSyntax`, `declaration`, `declarationMap`, `sourceMap`, `target` ES2023, `lib` ES2023 plus DOM types only
-for `fetch` (or `@types/node` globals; choose one and document it here). ESM build: `module` and `moduleResolution`
-`NodeNext`. Source files import with `.js` extensions.
+`tsconfig.json` holds the compiler options and is the one place for them. `module` is `node20`, `target` and `lib` are
+ES2023, and every strict option in `AGENTS.md` is on. `fetch` and the other web globals come from `@types/node`.
 
 ## 5. Lint rules
 
-- typescript-eslint `strict-type-checked` and `stylistic-type-checked`.
-- `no-explicit-any`, `consistent-type-assertions` with `assertionStyle: never`, `no-non-null-assertion`: error.
-- `no-restricted-syntax` banning the `unknown` keyword outside an allowlist of files (the HTTP trust boundary,
-  the store record parser, catch clauses).
-- A local rule `tallio/no-recursion` in `eslint-rules/`: reports a function that calls itself by name, directly or as
-  a method on `this`. Mutual recursion is caught in review.
-- `no-restricted-imports`: core may not import any connector; connectors may import core only through
-  its two entry modules (`src/core/index.ts` and `src/core/contract/index.ts`), and never each other.
-- A check that every source and doc file is ASCII (a script in `scripts/`, run by `npm run lint`).
+`.oxlintrc.json` holds the rules. Warnings fail.
+
+- The type-aware rules are on. `any`, type assertions and `!` are errors.
+- Our own rules, in `lint/rules.mts`: `billfold/no-recursion` (a function that calls itself by name; calls through
+  `this` and mutual recursion inside one file are caught in review), `billfold/no-unknown`,
+  `billfold/cognitive-complexity` (at most 10), `billfold/strict`.
+- Size limits for library code and scripts: complexity 8, depth 3, 30 lines per function, 3 parameters, 15
+  statements, 500 lines per file.
+- The library does not read `process.env`, `Date.now` or `Math.random`. They are passed in.
+- No import cycles. Core may not import a connector, and connectors import core only as `billfold` and
+  `billfold/connector`, and never each other. The rule for this is added with the first connector.
+- `lint/suppressions.mts` fails on a comment that switches a lint rule or the type check off.
+- `lint/ascii.mts` fails on a character outside ASCII in any text file of the repo.
 
 ## 6. Tests
 
@@ -102,8 +95,9 @@ Layers:
    window math, refresh coordination with a store mock that forces conflicts, each mapper with each fixture.
 2. Contract tests in `test/contract/`: core runtime with the testkit's fake connector; each real connector with
    `runConnectorContract` and its fixtures.
-3. Package tests: `npm run check:package` runs publint and Are The Types Wrong on the built package, then the three
-   `examples/` projects import the built package (TypeScript compile, `node` ESM run, `node` CommonJS run).
+3. Package tests: `npm run typecheck:package` builds the package, type checks the files in `test/consumer/` that load
+   it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
+   compile.
 4. Live tests (`test/live/`, `npm run test:live`): opt-in, against vendor sandboxes, need env vars named in each
    connector's README. They settle unsettled specifics and record new fixtures (scrubbed). Never run in `npm test` or
    in CI by default.
@@ -123,8 +117,7 @@ current earnings), opening and closing GL balances, aging buckets on boundaries 
 Speed: the whole `npm test` stays under 10 seconds on a laptop; any single test over 100 ms is a defect. No real
 timers, network or file system writes in unit tests.
 
-Coverage: thresholds in `vitest.config.ts` start at 90 percent lines and branches for core and testkit and ratchet up.
-Connectors start at 85 percent.
+Coverage: the threshold in `vitest.config.mts` is 100 percent of lines, branches, functions and statements.
 
 ## 7. Metrics
 
@@ -134,19 +127,19 @@ recorded. Improving a metric updates the file in the same commit.
 
 ## 8. CI
 
-GitHub Actions workflow (`.github/workflows/ci.yml`): on pull request and push to main, Node 22 and 24, `npm ci`,
-`npm run lint`, `npm run build`, `npm test`, `npm run check:package`, `npm run metrics`. Third-party actions pinned
-to a commit SHA. No secrets in CI; live tests do not run there.
+GitHub Actions workflow (`.github/workflows/ci.yml`), on pull request and on push to main. Tests run on the oldest
+supported Node.js version and on 22, 24 and 26. Lint, type checks and metrics run on the version in `.nvmrc`.
+Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do not run there.
 
 ## 9. Release
 
-One package, one semantic version. Versions 0.0.x are test releases: the owner has approved publishing them as needed
-to test packaging and deployment. Version 0.1.0 is the first real release, not before M12, and is the owner's
+Each package has its own semantic version. Versions 0.0.x are test releases: the owner has approved publishing them as
+needed to test packaging and deployment. Version 0.1.0 is the first real release, not before M12, and is the owner's
 decision; it is published with npm provenance from CI. The release tool is proposed in M12 for the owner's approval.
 
 ## 10. Documentation
 
-- Root `README.md`: what Tallio is, a short host example in TypeScript and in plain JavaScript, the connector list with
+- Root `README.md`: what Billfold is, a short host example in TypeScript and in plain JavaScript, the connector list with
   a capability table generated from the manifests by a script (`npm run docs:capabilities`), and the license.
 - Each connector's `README.md`: app registration steps at the vendor, factory options, scopes, limits, known gaps.
 - TSDoc on every public export.

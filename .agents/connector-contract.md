@@ -1,16 +1,16 @@
 # Connector contract
 
 The only interface between core and a connector. Core imports no connector; a connector imports only the
-public exports of core (`tallio` and `tallio/connector`). Everything here lives in core's `contract/`
+public exports of core (`billfold` and `billfold/connector`). Everything here lives in core's `contract/`
 layer.
 
 ## 1. Factory and connector
 
 Each connector package exports one factory. The host passes app credentials and options; the factory validates them
-with zod and throws `TallioUsageError` when invalid.
+with zod and throws `BillfoldUsageError` when invalid.
 
 ```ts
-// in tallio/xero
+// in @billfold/xero
 export function xero(options: XeroOptions): Connector;
 export const XeroOptions = z.object({
   clientId: z.string().min(1),
@@ -182,7 +182,7 @@ export interface HttpResponse {
 export type Classification =
   | { readonly kind: 'ok' }
   | { readonly kind: 'retry'; readonly afterMs?: number; readonly reason: ErrorCode }
-  | { readonly kind: 'error'; readonly error: Omit<TallioError, 'connectorId' | 'connectionId' | 'operation'> };
+  | { readonly kind: 'error'; readonly error: Omit<BillfoldError, 'connectorId' | 'connectionId' | 'operation'> };
 
 export interface HttpClient {
   // Sends, applies core policy, classifies with `classify`. On 'ok' parses the body as JSON and returns it through
@@ -209,7 +209,7 @@ Result. A cursor from another connector or an old version returns `validation_fa
 
 ## 8. Registration checks
 
-At `createTallio`, core checks every connector and throws `TallioUsageError` when:
+At `createBillfold`, core checks every connector and throws `BillfoldUsageError` when:
 
 - the manifest fails its schema, or two connectors share an id;
 - an object has handlers but no entry in `objectFeatures`, or the reverse;
@@ -219,7 +219,7 @@ At `createTallio`, core checks every connector and throws `TallioUsageError` whe
 
 ## 9. Testkit contract suite
 
-`tallio/testkit` exports `runConnectorContract({ connector, fixtures })`. A connector's test file calls it once. It
+`billfold/testkit` exports `runConnectorContract({ connector, fixtures })`. A connector's test file calls it once. It
 runs, for each declared operation, against the mock fetch:
 
 1. A success response from fixtures maps to a value that passes the unified read schema.

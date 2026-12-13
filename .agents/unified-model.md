@@ -2,7 +2,7 @@
 
 This is the language core and every connector speak. Every type is `z.infer` of a schema below. The code here is
 the design: field names, types, enums and rules are decided. Check exact zod 4 API names against the zod
-documentation while writing `src/core/model/`.
+documentation while writing `src/model/`.
 
 ## 1. Conventions
 
@@ -52,7 +52,7 @@ export const RecordStatus = z.enum(['active', 'archived']);
 - `toMinor(value: Decimal | number, currency: CurrencyCode): Result<number>`. Converts by decimal string
   arithmetic, never by multiplying floats. A number is first turned into its shortest round-trip string
   (`String(n)`). More fraction digits than the currency allows is an error (`vendor_response_invalid` when the value
-  came from a vendor); Tallio never rounds money silently. An unknown currency is an error.
+  came from a vendor); Billfold never rounds money silently. An unknown currency is an error.
 - `fromMinor(amount: number, currency: CurrencyCode): Decimal` for writing to vendors.
 - If a real vendor fixture ever shows a total with more digits than its currency allows, that is a design question
   for the owner, not a rounding rule to invent.
@@ -417,10 +417,10 @@ export const ErrorCode = z.enum([
   'timeout',
   'aborted',                  // the caller's abort signal fired
   'vendor_response_invalid',  // the vendor's response did not match what the connector expects
-  'internal',                 // a bug in Tallio or a connector
+  'internal',                 // a bug in Billfold or a connector
 ]);
 
-export const TallioError = z.object({
+export const BillfoldError = z.object({
   code: ErrorCode,
   message: z.string().min(1),                // plain sentence for the host developer
   retryable: z.boolean(),

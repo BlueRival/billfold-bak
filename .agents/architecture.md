@@ -1,27 +1,29 @@
 # Architecture
 
-## 1. Package and folders
+## 1. Packages and folders
 
-One npm package, `tallio`, one version, with `package.json` at the root of the repo. Hosts import only the
-entry points they use, so a connector that is not imported is never loaded.
+Core is the npm package `billfold`, with `package.json` at the root of the repo. Each connector is its own npm package,
+`@billfold/<id>`, in `connectors/<id>/`, an npm workspace of the root. A host installs core and only the connectors it
+uses.
 
 | Import | Folder | Contents |
 |---|---|---|
-| `tallio` | `src/core` | Unified model (schemas and types), runtime (registry, connections, auth coordination, HTTP, limits, retries, pagination), computed reports, `MemoryStore`. |
-| `tallio/connector` | `src/core/contract` | The connector contract, for people who write connectors. |
-| `tallio/testkit` | `src/testkit` | Mock fetch, fake clock, fixture loader, and the connector contract suite, so third parties can build and verify their own connectors. |
-| `tallio/quickbooks-online` | `src/connectors/quickbooks-online` | Connector for QuickBooks Online. |
-| `tallio/xero` | `src/connectors/xero` | Connector for Xero. |
-| `tallio/sage-intacct` | `src/connectors/sage-intacct` | Connector for Sage Intacct (REST API). |
-| `tallio/zoho-books` | `src/connectors/zoho-books` | Connector for Zoho Books. |
-| `tallio/freshbooks` | `src/connectors/freshbooks` | Connector for FreshBooks. |
-| `tallio/netsuite` | `src/connectors/netsuite` | Connector for Oracle NetSuite (REST web services and SuiteQL). |
+| `billfold` | `src` | Unified model (schemas and types), runtime (registry, connections, auth coordination, HTTP, limits, retries, pagination), computed reports, `MemoryStore`. |
+| `billfold/connector` | `src/contract` | The connector contract, for people who write connectors. |
+| `billfold/testkit` | `src/testkit` | Mock fetch, fake clock, fixture loader, and the connector contract suite, so third parties can build and verify their own connectors. |
+| `@billfold/quickbooks-online` | `connectors/quickbooks-online` | Connector for QuickBooks Online. |
+| `@billfold/xero` | `connectors/xero` | Connector for Xero. |
+| `@billfold/sage-intacct` | `connectors/sage-intacct` | Connector for Sage Intacct (REST API). |
+| `@billfold/zoho-books` | `connectors/zoho-books` | Connector for Zoho Books. |
+| `@billfold/freshbooks` | `connectors/freshbooks` | Connector for FreshBooks. |
+| `@billfold/netsuite` | `connectors/netsuite` | Connector for Oracle NetSuite (REST web services and SuiteQL). |
 
-The only runtime dependency is `zod`. Core never imports a connector or the testkit. Connectors import core only
-through its two entry modules, and never import each other. Lint enforces both.
+The only runtime dependency of core is `zod`. A connector has `zod` as a dependency and `billfold` as a peer
+dependency, so a host has one copy of core. Core never imports a connector or the testkit. Connectors import core only
+through its two entry points, and never import each other. Lint enforces both.
 
-`examples/` holds three tiny consumer projects (TypeScript, JavaScript ESM, JavaScript CommonJS) that import the
-built package. They are test fixtures for packaging, not documentation.
+`test/consumer/` holds small files that import the built package by its name, with `import` and with `require`. They
+test the packaging.
 
 ## 2. Layers inside core
 
@@ -34,16 +36,16 @@ Lower layers never import higher ones.
 3. `runtime/`: HTTP client, retry policy, limiter, clock, ids, logger, store interface and `MemoryStore`, grant
    refresh coordination, registry, connection facade, pagination.
 4. `reports/`: pure functions that compute financial statements from unified data.
-5. `index.ts`: the public API. `createTallio()` and the exported types and schemas.
+5. `index.ts`: the public API. `createBillfold()` and the exported types and schemas.
 
 ## 3. Runtime objects
 
-### 3.1 Tallio instance
+### 3.1 Billfold instance
 
 ```ts
-const tallio = createTallio({
+const billfold = createBillfold({
   connectors: [quickbooksOnline({ clientId, clientSecret, environment: 'sandbox' }), xero({ clientId, clientSecret })],
-  store,                 // TallioStore, implemented by the host over its database
+  store,                 // BillfoldStore, implemented by the host over its database
   fetch,                 // optional; defaults to globalThis.fetch
   clock,                 // optional; defaults to the system clock
   limiter,               // optional; defaults to the in-memory limiter
@@ -52,9 +54,9 @@ const tallio = createTallio({
 });
 ```
 
-- `createTallio` validates its options with zod and throws `TallioUsageError` on invalid options or two connectors
+- `createBillfold` validates its options with zod and throws `BillfoldUsageError` on invalid options or two connectors
   with the same id. That is the only place construction can throw.
-- App credentials (client id, client secret, keys) are passed to each connector factory by the host. Tallio never
+- App credentials (client id, client secret, keys) are passed to each connector factory by the host. Billfold never
   stores them and never logs them.
 
 ### 3.2 Grant and connection
@@ -77,7 +79,7 @@ companies.
 The host owns persistence. Core defines the interface and ships `MemoryStore` for tests and examples.
 
 ```ts
-interface TallioStore {
+interface BillfoldStore {
   getGrant(grantId: GrantId): Promise<GrantRecord | undefined>;
   // expectedVersion null means "must not exist yet". Returns 'conflict' when the stored version differs.
   putGrant(record: GrantRecord, expectedVersion: number | null): Promise<'ok' | 'conflict'>;
@@ -125,12 +127,12 @@ Invariants, enforced when options are validated:
 ### 3.5 Auth flow (host view)
 
 ```ts
-const start = await tallio.auth.start({ connectorId: 'xero', redirectUri, state, scopes });
+const start = await billfold.auth.start({ connectorId: 'xero', redirectUri, state, scopes });
 // start.value: { authorizationUrl, pkceVerifier? }. The host keeps state and pkceVerifier with the user's session.
-const done = await tallio.auth.finish({ connectorId: 'xero', redirectUri, callbackParams, pkceVerifier });
+const done = await billfold.auth.finish({ connectorId: 'xero', redirectUri, callbackParams, pkceVerifier });
 // done.value: { grantId, tenants: readonly TenantSummary[] }. Core has stored the grant.
-await tallio.connections.create({ connectionId, grantId, tenantId: done.value.tenants[0].tenantId });
-await tallio.connections.remove(connectionId);   // removes the connection; revokes the grant when it was the last
+await billfold.connections.create({ connectionId, grantId, tenantId: done.value.tenants[0].tenantId });
+await billfold.connections.remove(connectionId);   // removes the connection; revokes the grant when it was the last
 ```
 
 - `state` is created and checked by the host. Core passes it through and never decides CSRF policy.
@@ -142,7 +144,7 @@ await tallio.connections.remove(connectionId);   // removes the connection; revo
 ### 3.6 Connection facade (host view)
 
 ```ts
-const conn = tallio.connection(connectionId);
+const conn = billfold.connection(connectionId);
 const page = await conn.invoices.list({ modifiedSince, pageSize: 100 });
 for await (const invoice of conn.invoices.all({ modifiedSince })) { /* ... */ }
 const created = await conn.invoices.create(newInvoice);
@@ -243,13 +245,13 @@ where the plan allows ledger lines), a live test compares computed and native re
 Expected outcomes return `Result<T>`:
 
 ```ts
-type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: TallioError };
+type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: BillfoldError };
 ```
 
-`TallioError` and its codes are in `unified-model.md` section 9. Throws are reserved for:
+`BillfoldError` and its codes are in `unified-model.md` section 9. Throws are reserved for:
 
-- `TallioUsageError`: the caller broke a rule the types state (unknown connector id at creation, duplicate
-  registration, invalid options to `createTallio`).
+- `BillfoldUsageError`: the caller broke a rule the types state (unknown connector id at creation, duplicate
+  registration, invalid options to `createBillfold`).
 - Bugs. Core catches nothing it cannot classify.
 
 ## 8. Logging and hooks

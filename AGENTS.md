@@ -1,17 +1,16 @@
-# Tallio
+# Billfold
 
-Tallio is an open-source TypeScript library that puts one interface in front of many online accounting systems.
+Billfold is an open-source TypeScript library that puts one interface in front of many online accounting systems.
 A host application registers connectors, links any number of its customers' accounting companies (each through
 the system that customer uses), and then reads and writes accounts, contacts, invoices, bills, payments, journals
 and financial reports through one set of types, whichever system is behind each link.
 
-- Tallio is one npm package, `tallio`, with `package.json` and `src/` at the root of the repo.
-- Core (`src/core/`, imported as `tallio`) holds everything that is the same for every accounting system.
-- Each connector (`src/connectors/<id>/`, imported as `tallio/<id>`, for example
-  `tallio/xero`) is the only code that knows one vendor's API. It translates between that vendor's
-  language and the unified model.
-- The package ships ESM, CommonJS and type declarations, so TypeScript and plain JavaScript (`import` or
-  `require`) projects use the same package.
+- Core is the npm package `billfold`, with `package.json` and `src/` at the root of the repo.
+- Core holds everything that is the same for every accounting system.
+- Each connector is its own npm package, `@billfold/<id>` (for example `@billfold/xero`), in `connectors/<id>/`. It is
+  the only code that knows one vendor's API. It translates between that vendor's language and the unified model.
+- Every package ships ESM, CommonJS and type declarations, so TypeScript and plain JavaScript (`import` or
+  `require`) projects use the same packages.
 
 The full specification is in `.agents/`. This file holds the rules that apply to every change, and the manifest
 of which spec file to read for which work.
@@ -24,7 +23,7 @@ Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, 
 
 | Read | When |
 |---|---|
-| `.agents/architecture.md` | Before any work on core (`src/core/`), and before deciding where any piece of logic lives. |
+| `.agents/architecture.md` | Before any work on core (`src/`), and before deciding where any piece of logic lives. |
 | `.agents/unified-model.md` | Before writing or changing a unified schema, a type, a mapping to or from a vendor, or a report. |
 | `.agents/connector-contract.md` | Before writing or changing a connector, the connector interface, or the testkit. |
 | `.agents/connectors.md` | Before working on one specific connector: the decisions already made for that vendor. |
@@ -59,9 +58,9 @@ Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, 
 
 - `strict` plus `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `noImplicitOverride`,
   `noPropertyAccessFromIndexSignature`, `useUnknownInCatchVariables`.
-- No `any`. No type assertions (`as`, `<T>x`, non-null `!`). No `@ts-ignore` or `@ts-expect-error` outside tests.
-- `unknown` appears only at the trust boundary: the one core function that turns vendor bytes into a value and
-  hands it to a zod schema, and catch variables. Lint enforces this with an allowlist.
+- No `any`. No type assertions (`as`, `<T>x`, non-null `!`). No comment that switches a lint rule or the type check off.
+- The `unknown` keyword is not written anywhere. A value nothing has checked goes straight into a zod schema. Lint
+  enforces this.
 - zod schemas are the single source of truth. Every public data type is `z.infer` of a schema. Never write a type
   by hand that a schema already describes.
 - All data is `readonly`. Functions never modify their inputs; they return new values.
@@ -72,7 +71,7 @@ Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, 
 - No recursion of any kind: not direct, not mutual, not bounded. Use loops or an explicit stack. Recursive type
   aliases are also avoided; trees are represented as flat lists with depth and parent index.
 - Expected outcomes (not found, rejected, rate limited, unsupported) are typed results, never throws. A throw
-  means a programming error by the caller or a bug in Tallio.
+  means a programming error by the caller or a bug in Billfold.
 
 ### Boundaries
 
@@ -109,7 +108,7 @@ Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, 
 
 ### Generic, public, safe
 
-- The project's home page is `https://bluerival.com/tallio`, and the publisher named in LICENSE and package
+- The project's home page is `https://bluerival.com/billfold`, and the publisher named in LICENSE and package
   metadata is the only company named anywhere in the repo.
 - This repo is public. Apart from the publisher, nothing in it names a company, a customer, an account id, a host,
   or a business decision. Examples use invented names.
@@ -143,10 +142,12 @@ Defined in milestone M0; until then they do not exist.
 
 | Command | What it does |
 |---|---|
-| `npm run build` | Builds the package: ESM, CommonJS and declarations. |
+| `npm run build` | Builds the package into `dist`: CommonJS, the ESM entries and declarations. |
 | `npm test` | All unit and contract tests. |
 | `npm test -- test/connectors/<id>` | Tests of one connector. |
 | `npm run test:live -- test/live/<id>` | Live tests against a vendor sandbox. Needs sandbox credentials in env vars. Never part of `npm test`. |
-| `npm run lint` | ESLint and type check. |
-| `npm run check:package` | publint and Are The Types Wrong on the built package. |
+| `npm run lint` | oxlint with the type-aware rules, the search for suppression comments, and the ASCII check. |
+| `npm run typecheck` | Type check of the library, its tests and the scripts. |
+| `npm run typecheck:package` | Builds, then checks the package as a user sees it: types and loading, with import and with require. |
+| `npm run format` | Prettier over the repo. |
 | `npm run metrics` | Measures the metrics and compares them with `metrics.json`. |
