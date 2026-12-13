@@ -51,9 +51,9 @@ export interface Adapter {
 
 - A handler that is absent is the generic way to say the vendor cannot do it. Core turns it into a missing operation in
   `Capabilities` and an `unsupported` error. A connector never adds a method, a field or a value that the interface lacks.
-- The adapters' ids, capabilities and limits are the same for every config, so that `billfold.setup.systems()` can show
-  them before there is a config.
-- Core calls `configure` with the options that `loadConfig` returned, once per host call.
+- A host passes the connector to `connect` and the sign-in functions, and may read `configFields` and `manifest.name` to
+  build a settings form. Core calls everything else.
+- Core calls `configure` once for each `connect` and each sign-in function.
 
 ## 2. Manifest
 
@@ -62,10 +62,8 @@ What is true of the vendor whichever version of its API is used. Plain data, a z
 ```ts
 export const ConnectorManifest = z.object({
   id: ConnectorId,
-  name: z.string().min(1),                  // shown in `billfold.setup` only
-  tenancy: z.enum(['one_per_grant', 'many_per_grant']),
+  name: z.string().min(1),                  // for a host's settings form: "QuickBooks Online"
   pkce: z.boolean(),
-  refreshTokenRotation: z.enum(['every_refresh', 'periodic', 'none', 'unknown']),
 }).readonly();
 ```
 
@@ -84,10 +82,9 @@ schedule. A connector package can serve all of them at the same time. No host se
 - Each adapter has its own folder, `src/<adapter id>/`, with its own vendor schemas, mappings, `classify.ts` and
   fixtures. Two adapters share code only when it is the same fact in both. A new version starts as a new folder, and the
   adapter that customers are using is not edited to make room for it.
-- `inspect` chooses the newest adapter that serves the company. Core calls it when a connection is created, when the
-  host calls `connections.inspect`, when the stored adapter is no longer in the package, and when a request is
-  classified `version_gone`. Core stores the answer in the connection record. At no other time does a connection change
-  version, so installing a connector release with a new adapter changes nothing for a connection already linked.
+- `inspect` chooses the newest adapter that serves the company. Core calls it in `connect`, and when a request is
+  classified `version_gone`. The handle keeps the answer in memory. Nothing about it is saved, so a new handle can get a
+  newer adapter after a connector release. That is safe because ids are the same through every adapter.
 - After `version_gone`, core inspects once and repeats the request once, if the request is marked `retrySafe`. If it is
   not, or if the new answer names the same adapter, the call returns `unavailable`.
 - Ids are the same through every adapter of a connector. When a vendor's new version changes its ids, the new adapter
@@ -97,23 +94,20 @@ schedule. A connector package can serve all of them at the same time. No host se
   is gone, the call returns `cursor_expired`.
 - `expectedVersion` from before a change of adapter may return `conflict`. The host reads the record again, as it does
   for any conflict.
-- When `retiresOn` is less than 90 days away, core logs `adapter_retiring` once per connection and process.
+- When `retiresOn` is less than 90 days away, core logs `adapter_retiring` once per handle.
 - An adapter is removed from the package only after the vendor has ended that version.
-- The version is never in a value returned to the host: not in a record, an error, a hook or `Capabilities`.
+- The version is never in a value returned to the host: not in a record, an error, an `onRequest` event or `Capabilities`.
 
 ## 4. Auth
 
 ```ts
 export interface ConnectorAuth {
-  // Start a sign-in. A vendor with a browser sign-in returns its URL. One without returns the granted credentials at once.
-  begin(ctx: AuthContext, input: {
+  // Build the address of the vendor's sign-in page. Pure; no I/O.
+  signInUrl(input: {
     redirectUri: string; state: string; access: 'read' | 'read_write'; pkceChallenge?: string;
-  }): Promise<Result<
-    | { readonly kind: 'redirect'; readonly url: string }
-    | { readonly kind: 'granted'; readonly credentials: Credentials; readonly tenants: readonly Tenant[] }
-  >>;
+  }): string;
 
-  // Exchange the callback's code for credentials and list the tenants the grant reaches. Called only after a redirect.
+  // Exchange the callback's code for credentials and list the tenants the sign-in reaches.
   exchange(ctx: AuthContext, input: {
     redirectUri: string; callbackParams: Readonly<Record<string, string>>; pkceVerifier?: string;
   }): Promise<Result<{ credentials: Credentials; tenants: readonly Tenant[] }>>;
@@ -121,10 +115,7 @@ export interface ConnectorAuth {
   // Refresh. 'invalid_grant' (or the vendor's equivalent) returns error auth_required, which core treats as final.
   refresh(ctx: AuthContext, credentials: Credentials): Promise<Result<Credentials>>;
 
-  // Tenants reachable now (a Xero user may add organisations later).
-  listTenants(ctx: AuthContext, credentials: Credentials): Promise<Result<readonly Tenant[]>>;
-
-  // Revoke at the vendor where supported. Absent means the vendor has no revoke endpoint.
+  // End the sign-in at the vendor. Absent means the vendor has no way to do that.
   revoke?(ctx: AuthContext, credentials: Credentials): Promise<Result<void>>;
 }
 ```
@@ -168,7 +159,7 @@ export type ObjectHandlers = {
   readonly journal_entry?: ObjectHandler<JournalEntry, JournalEntryCreate, JournalEntryUpdate>;
 };
 // Build this type as a mapped type over a single table of (ObjectType -> schemas) in core, so adding an object is one
-// table entry. The table is the same one the connection facade uses.
+// table entry. The table is the same one the connection handle uses.
 
 export interface CompanyHandler { get(ctx: CallContext): Promise<Result<CompanyInfo>>; }
 
@@ -204,7 +195,8 @@ Rules for handlers:
 
 ```ts
 export interface CallContext {
-  readonly connection: ConnectionRecord;
+  readonly tenant: Tenant;                 // the company of this handle
+  readonly access: 'read' | 'read_write';
   readonly credentials: Credentials;       // fresh: core refreshed it if needed
   readonly http: HttpClient;               // adds bearer auth, limiter, retries, timeout
   readonly clock: Clock;
@@ -269,11 +261,12 @@ way: `encodeCursor({ v: 1, ...fields })` produces a base64url JSON string; `deco
 Result. Core wraps it with the connector's and the adapter's id. A cursor from another connector returns
 `validation_failed`; one whose adapter is gone, or that the adapter can no longer read, returns `cursor_expired`.
 
-## 9. Registration checks
+## 9. Connector checks
 
-At `createBillfold`, core checks every connector and throws `BillfoldUsageError` when:
+`billfold/connector` exports `checkConnector(connector, options)`, which returns every fault it finds. The connector
+contract suite runs it, so a faulty connector does not ship, and hosts do not pay for the checks at run time. The faults:
 
-- the manifest or a config field fails its schema, or two connectors share an id;
+- the manifest or a config field fails its schema;
 - two config fields of one connector share a key, or a `choice` field has no choices;
 - two adapters of one connector share an id;
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
@@ -290,7 +283,7 @@ fixtures; the second knows nothing about it.
 ### 10.1 Connector contract suite
 
 `billfold/testkit` exports `runConnectorContract({ connector, options, fixtures })`. A connector's test file calls it once. It
-runs, for each adapter and each declared operation, against the mock fetch:
+runs `checkConnector`, and then, for each adapter and each declared operation, against the mock fetch:
 
 1. A success response from fixtures maps to a value that passes the unified read schema.
 2. Every error fixture classifies to its expected error code and retryability.
@@ -299,7 +292,8 @@ runs, for each adapter and each declared operation, against the mock fetch:
 5. A `401` triggers exactly one refresh and one retry.
 6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
    by at least one fixture. No fixture fills a field declared unreadable.
-7. Outside `billfold.setup`, the connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the host is given.
+7. The connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the functions and
+   the handle return. For `session` and `credentials`, which are opaque, the host's documentation says not to read them.
 8. Adapters given fixtures of the same record return the same id for it.
 9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
 10. `configure` accepts the options, and refuses them with the right key in `issues` when a required one is missing, a
@@ -312,7 +306,7 @@ fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
 
 ### 10.2 Client suite
 
-`billfold/testkit` exports `runClientSuite({ open })`. `open()` returns an owner's object and a connection id, and that is
+`billfold/testkit` exports `runClientSuite({ open })`. `open()` returns a connection handle, and that is
 all the suite gets. It is one client, written only against the unified interface, and it runs unchanged against every
 connector and every adapter. It has no option that says which one it is running on, and no connector may add a case to it or
 skip one.
@@ -328,5 +322,5 @@ It runs in two ways with the same code. In `npm test`, the mock fetch replays ex
 `test/fixtures/<adapter id>/client/`. In `npm run test:live`, it runs against the sandbox itself. The suite uses the same
 input on every run, so a recording stays valid until the suite or the adapter changes.
 
-The swap test runs in core with the testkit's two fake connectors: one client, one connection, and its config changed
-to the other connector between two runs, with `reconnect` in the client's own code.
+The swap test runs in core with the testkit's two fake connectors: one client that signs in, connects and uses the handle,
+run twice with nothing changed but the connector and its options.

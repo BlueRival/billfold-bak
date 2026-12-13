@@ -8,7 +8,7 @@ feature that depends on one is reported as not done.
 Each section names the connector's first adapter: the version, or set of versions, of the vendor's API it starts with
 (`connector-contract.md` section 3).
 
-Default limits below are starting values in each adapter. A config can replace them. Every option a connector needs is a
+Default limits below are starting values in each adapter. The `limits` argument of `connect` replaces them. Every option a connector needs is a
 `ConfigField` (`connector-contract.md` section 1).
 
 ## 1. QuickBooks Online (`quickbooks`)
@@ -16,8 +16,8 @@ Default limits below are starting values in each adapter. A config can replace t
 - Notes: `vendors/quickbooks.md`.
 - The id `quickbooks` means QuickBooks Online. `quickbooks-desktop` is kept for the desktop product, which is a different
   system with its own connector if it is ever built. It is not planned.
-- Auth: OAuth 2.0 authorization code. Token per company (realm). `tenancy: one_per_grant`. The realm id comes in the
-  callback and is stored in `tenant.tenantId`. Refresh token rotates periodically (`periodic`): always store the one
+- Auth: OAuth 2.0 authorization code. One company (realm) per sign-in. The realm id comes in the
+  callback and is stored in `tenant.tenantId`. Refresh token rotates periodically: always store the one
   returned. Revoke endpoint exists.
 - Environments: sandbox and production base URLs, chosen by a `choice` config field `environment`.
 - Contacts: Customer and Vendor are separate entities. `contactRoles: separate`; ids composed as `customer:<id>`,
@@ -38,7 +38,7 @@ Default limits below are starting values in each adapter. A config can replace t
 
 - Notes: `vendors/xero.md`.
 - Auth: OAuth 2.0 authorization code with PKCE supported. One token reaches every organisation the user connected:
-  `tenancy: many_per_grant`. Tenants from the connections endpoint. Every call sends the `xero-tenant-id` header from
+  several companies per sign-in. Tenants from the connections endpoint. Every call sends the `xero-tenant-id` header from
   the connection's tenant id. Refresh token rotates on every refresh (`every_refresh`).
 - First adapter: `2.0` (path `api.xro/2.0`).
 - Contacts: one Contact with customer and supplier flags: `contactRoles: combined`.
@@ -61,7 +61,7 @@ Default limits below are starting values in each adapter. A config can replace t
 - Notes: `vendors/sage-intacct-rest.md` (REST, the target), `vendors/sage-intacct.md` (legacy XML, reference only).
 - API: the REST API only. The XML API is not used. First adapter: `v1`. The vendor says it supports an old version for two
   years after a new one.
-- Auth: OAuth 2.0 authorization code. One company per grant (`one_per_grant`); entity selection, when the company has
+- Auth: OAuth 2.0 authorization code. One company per sign-in; entity selection, when the company has
   multiple entities, is a tenant attribute. Client credentials grant comes later.
 - Contacts: customers and vendors separate: `contactRoles: separate`.
 - Objects: GL account, customer, vendor, item, AR invoice, AR adjustment (credit note), AR payment, AP bill, AP
@@ -84,7 +84,7 @@ Default limits below are starting values in each adapter. A config can replace t
 - First adapter: `v3` (path `books/v3`).
 - Auth: Zoho OAuth 2.0 authorization code. Accounts live in data centers; the callback's `accounts-server` (or the
   location parameter) picks the accounts and API domain, stored in `credentials.attributes`. One token reaches every
-  organization of the user: `tenancy: many_per_grant`, tenant id = `organization_id`, sent on every call. Refresh
+  organization of the user: several companies per sign-in, tenant id = `organization_id`, sent on every call. Refresh
   tokens do not rotate (`none`).
 - Contacts: one contact with `contact_type` customer or vendor; a contact is one or the other, so `contactRoles:
   separate` in practice. Confirm in the milestone and record here.
@@ -102,7 +102,7 @@ Default limits below are starting values in each adapter. A config can replace t
 - First adapter: `2023-09-25`. The vendor versions endpoints separately, by header, so the adapter is a set: that
   `x-api-version` for journal entries, `Api-Version: alpha` for aging, none elsewhere.
 - Auth: OAuth 2.0 authorization code. One token per user reaching several businesses and accounts:
-  `tenancy: many_per_grant`. Accounting calls use the `accountId`; some calls use the `businessId`; ledger-style
+  several companies per sign-in. Accounting calls use the `accountId`; some calls use the `businessId`; ledger-style
   calls (chart of accounts, journal entries, financial reports) use the `business_uuid` from the identity call. All
   three are tenant attributes. Refresh token rotates on every refresh and only one is live (`every_refresh`).
 - Contacts: clients (customers) and vendors are separate: `contactRoles: separate`.
@@ -123,13 +123,13 @@ Default limits below are starting values in each adapter. A config can replace t
 - API: REST web services for records, SuiteQL (through the REST query endpoint) for lists, ledger lines and deleted
   records.
 - Auth: OAuth 2.0 authorization code, account-specific hosts built from the account id (a tenant attribute).
-  `tenancy: one_per_grant`. Machine to machine (JWT bearer) comes later.
+  one company per sign-in. Machine to machine (JWT bearer) comes later.
 - Contacts: customers and vendors separate: `contactRoles: separate`.
 - Objects: account, customer, vendor, item (read), sales tax item (read), classification, department, location
   (tracking, read), invoice, credit memo, customer payment, vendor bill, vendor credit, vendor payment, journal entry.
 - Sync: `lastModifiedDate` via SuiteQL (`reliable` if confirmed). Deletes from the `DeletedRecord` table via SuiteQL.
 - Reports: computed. Ledger lines from SuiteQL over transaction accounting lines.
-- Limits: concurrency 2 per account by default (license dependent; a config can replace it).
+- Limits: concurrency 2 per account by default (license dependent; `limits` can replace it).
 - Unsettled: transaction status codes and their mapping; filtering on `lastModifiedDate`; SuiteQL table and column
   names for ledger lines; refresh behavior for confidential clients; idempotency support for writes.
 

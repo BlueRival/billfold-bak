@@ -1,9 +1,9 @@
 # Billfold
 
 Billfold is an open-source TypeScript library that puts one interface in front of many online accounting systems.
-A host application registers connectors, links any number of its customers' accounting companies (each through
-the system that customer uses), and then reads and writes accounts, contacts, invoices, bills, payments, journals
-and financial reports through one set of types, whichever system is behind each link.
+A host application passes a connector and its settings to `billfold.connect` and gets back a handle to one company in one
+accounting system. Through the handle it reads and writes accounts, contacts, invoices, bills, payments, journals
+and financial reports through one set of types, whichever system is behind the handle.
 
 - Core is the npm package `billfold`, with `package.json` and `src/` at the root of the repo.
 - Core holds everything that is the same for every accounting system.
@@ -65,7 +65,7 @@ The scaffold (M0) is built; nothing of the library itself is. Work follows `.age
   by hand that a schema already describes.
 - All data is `readonly`. Functions never modify their inputs; they return new values.
 - No classes for data. Data is plain objects that survive JSON. Classes are allowed for stateful runtime parts
-  (limiter, store implementations) when they make the code simpler.
+  (for example the limiter) when they make the code simpler.
 - Exhaustive handling of every discriminated union, checked by the compiler (`satisfies never` in the default
   branch).
 - No recursion of any kind: not direct, not mutual, not bounded. Use loops or an explicit stack. Recursive type
@@ -77,12 +77,14 @@ The scaffold (M0) is built; nothing of the library itself is. Work follows `.age
 
 - Core never contains a vendor name, endpoint, field name, status code or quirk. If core needs to know about a
   vendor behavior, the connector contract gets a generic concept for it, decided in the spec first.
-- The measure of success: for any correctly written host, the config behind a connection can be swapped for one of any other
-  connector, at any time, and the host works fully with whatever the new system supports, with no change to its code.
+- The measure of success: for any correctly written host, the arguments of `connect` can be swapped for those of any other
+  connector, at any time, and the code that uses the handle works fully with whatever the new system supports.
+- Billfold is a stateless module: named function exports, no storage, no library instance, no registry, no module-level
+  state. Functions take everything as arguments and return a value or a handle (`.agents/architecture.md` section 3).
 - Every connector implements the same `Connector` interface, completely, and its package exports nothing else
   (`.agents/connector-contract.md` section 1).
-- Outside `billfold.setup`, nothing a host receives carries a connector's id or a vendor's own names, codes, messages, versions or behavior. What differs between
-  systems is a value in `Capabilities`, in accounting terms (`.agents/architecture.md` section 3.7).
+- Nothing that a function or a handle returns carries a connector's id or a vendor's own names, codes, messages, versions or behavior. What differs between
+  systems is a value in `Capabilities`, in accounting terms (`.agents/architecture.md` section 3.5).
 - A connector ships only when it passes the one client suite, unchanged, for every adapter
   (`.agents/connector-contract.md` section 10.2).
 - Each live version of a vendor's API is its own adapter inside the connector (`.agents/connector-contract.md`
@@ -131,7 +133,7 @@ The scaffold (M0) is built; nothing of the library itself is. Work follows `.age
 
 - DRY within this repo: every fact has one place. Do not merge code that only looks alike; merge only the same
   fact. Never remove duplication by adding flags, modes or indirection.
-- Low coupling, high cohesion, small modules. Side effects live at clear edges (HTTP, store, clock).
+- Low coupling, high cohesion, small modules. Side effects live at clear edges (HTTP, clock, the host's callbacks).
 - New code leaves the code it touches at least as clean as it found it.
 
 ### Writing

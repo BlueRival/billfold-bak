@@ -21,13 +21,9 @@ documentation while writing `src/model/`.
 ## 2. Primitives (`model/primitives.ts`)
 
 ```ts
-// Chosen by the host. They carry no meaning for Billfold.
-export const OwnerId = z.string().min(1).max(256).brand<'OwnerId'>();
-export const ConfigId = z.string().min(1).max(256).brand<'ConfigId'>();
-// Seen by a host only in a config and in `billfold.setup`.
+// Internal, except in a connector's manifest.
 export const ConnectorId = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).brand<'ConnectorId'>();
-export const GrantId = z.string().min(1).max(128).brand<'GrantId'>();
-export const ConnectionId = z.string().min(1).max(256).brand<'ConnectionId'>();
+export const GrantId = z.string().min(1).max(128).brand<'GrantId'>();   // internal; one per sign-in
 export const TenantId = z.string().min(1).max(256).brand<'TenantId'>();
 export const RemoteId = z.string().min(1).max(256).brand<'RemoteId'>();
 
@@ -353,7 +349,7 @@ export const ObjectType = z.enum([
   'account', 'contact', 'item', 'tax_rate', 'tracking_category', 'tracking_option',
   'invoice', 'credit_note', 'payment', 'bill', 'vendor_credit', 'bill_payment', 'journal_entry', 'ledger_line',
 ]);
-// Company info is a single record per connection: conn.company.get().
+// Company info is a single record per connection: books.company.get().
 
 export const Operation = z.enum(['list', 'get', 'create', 'update', 'void', 'delete', 'list_deleted']);
 
@@ -415,9 +411,8 @@ export const Capabilities = z.object({
 
 What a host can rely on:
 
-- `conn.capabilities()` describes this one connection: what the accounting system, the customer's plan and the granted
-  access allow together. `billfold.setup.systems()` gives the capabilities of each connector at their best, before
-  any company is linked.
+- `books.capabilities()` describes this one connection: what the accounting system, the customer's plan and the granted
+  access allow together.
 - Everything a host may need to know beforehand is a value in `Capabilities`. There are no free-text notes, and no
   behavior that a host can only learn from a connector's documentation. A difference between systems that
   `Capabilities` cannot express is a gap in this file, to be settled here first.
@@ -425,8 +420,7 @@ What a host can rely on:
   `unsupported`, with the path of each one in `issues`. Nothing the host sent is dropped or changed silently.
 - A call inside the table never returns `unsupported`. It can still fail for what only the accounting system knows at
   that moment, with the other codes of section 9. When a plan or a permission was changed after the connection was
-  last inspected, the answer is `plan_restricted` or `permission_denied`, and `connections.inspect` brings the table up
-  to date.
+  made, the answer is `plan_restricted` or `permission_denied`, and a new `connect` brings the table up to date.
 
 ## 9. Errors and results
 
@@ -434,8 +428,8 @@ What a host can rely on:
 export const ErrorCode = z.enum([
   'validation_failed',        // the caller's input does not match the unified schema
   'unsupported',              // outside this connection's capabilities; `issues` names each part that is
-  'config_invalid',           // the connection's config is missing, or the connector refuses it; see `issues`
-  'auth_required',            // the grant must be authorized again by the user
+  'config_invalid',           // the connector refuses the options; `issues` names each one that is wrong
+  'auth_required',            // the user must sign in again
   'permission_denied',        // authorized, but the user's role or the granted scopes do not allow it
   'plan_restricted',          // the company's plan, or the host app's access tier, does not allow it
   'not_found',
@@ -463,7 +457,6 @@ export const BillfoldError = z.object({
   reason: RejectionReason.optional(),        // present when code is 'rejected'
   retryable: z.boolean(),
   retryAfterMs: z.number().int().nonnegative().optional(),
-  connectionId: ConnectionId.optional(),
   operation: z.string().optional(),          // e.g. "invoice.create"
   issues: z.array(z.object({ path: z.string(), message: z.string() }).readonly()).readonly().optional(),
 }).readonly();
@@ -574,7 +567,7 @@ Report rules:
   `response_invalid`, never a wrong report.
 - The default aging buckets are the same for every connection.
 
-## 11. Setup, links and records core keeps
+## 11. Options, sign-in and credentials
 
 ### 11.1 What a host sees
 
@@ -589,12 +582,7 @@ export const ConfigField = z.object({
   choices: z.array(z.object({ value: z.string(), label: z.string() }).readonly()).readonly().optional(),
 }).readonly();
 
-export const SystemSetup = z.object({
-  connector: ConnectorId,
-  name: z.string().min(1),                                   // "QuickBooks Online"
-  fields: z.array(ConfigField).readonly(),
-  capabilities: Capabilities,
-}).readonly();
+export const Options = z.record(z.string(), z.string()).readonly();
 
 export const LimitRule = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('rate'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive(), windowMs: z.number().int().positive() }),
@@ -602,27 +590,25 @@ export const LimitRule = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('daily_quota'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive() }),
 ]);
 
-export const ConnectionConfig = z.object({
-  connector: ConnectorId,
-  options: z.record(z.string(), z.string()).readonly(),
-  limits: z.array(LimitRule).readonly().optional(),
-}).readonly();
+// Text that only Billfold reads. The host saves it and passes it back.
+export const SavedCredentials = z.string().min(1).brand<'SavedCredentials'>();
+export const SignInSession = z.string().min(1).brand<'SignInSession'>();
 
-export const CompanyChoice = z.object({ companyId: TenantId, name: z.string().optional() }).readonly();
+export const Company = z.object({ companyId: TenantId, name: z.string().optional() }).readonly();
 
-export const ConnectionSummary = z.object({
-  connectionId: ConnectionId,
-  configId: ConfigId,
-  label: z.string().min(1),
-  status: z.enum(['active', 'reauthorization_required']),
-  createdAt: Instant,
+export const StartedSignIn = z.object({ url: z.url(), session: SignInSession }).readonly();
+export const FinishedSignIn = z.object({
+  credentials: SavedCredentials,
+  companies: z.array(Company).min(1).readonly(),
 }).readonly();
 ```
 
-### 11.2 Records core keeps
+`connect` and the sign-in functions take these as plain strings and check them, so a host can pass what it read from its
+database as it is.
 
-These schemas are internal to core. The host's store sees each record as an id, a version where there is one, and an
-opaque `payload` string (`architecture.md` section 3.3), so no host code can come to depend on what is inside.
+### 11.2 What is inside the text
+
+These schemas are internal to core and connectors, so no host code can come to depend on them.
 
 ```ts
 export const Credentials = z.object({
@@ -631,7 +617,7 @@ export const Credentials = z.object({
   refreshToken: z.string().min(1).optional(),
   refreshTokenExpiresAt: Instant.optional(),
   scopes: z.array(z.string()).readonly().optional(),
-  // Connector-owned values the connector needs for its calls. Never returned to the host.
+  // Connector-owned values the connector needs for its calls.
   // The connector validates them with its own schema.
   attributes: z.record(z.string(), z.string()).readonly(),
 }).readonly();
@@ -644,32 +630,24 @@ export const Tenant = z.object({
   attributes: z.record(z.string(), z.string()).readonly(),   // connector-owned
 }).readonly();
 
-export const GrantRecord = z.object({
-  grantId: GrantId,
-  ownerId: OwnerId,
-  connectorId: ConnectorId,                    // the connector that made the grant; differs from the config's after a swap
-  version: z.number().int().nonnegative(),
-  status: z.enum(['active', 'reauthorization_required', 'revoked']),
+// Inside SavedCredentials.
+export const CredentialsPayload = z.object({
+  layout: z.literal(1),
+  connectorId: ConnectorId,                    // the connector that signed in
+  grantId: GrantId,                            // stays the same through every refresh
+  access: z.enum(['read', 'read_write']),
   credentials: Credentials,
-  tenants: z.array(Tenant).readonly(),         // what the grant reaches, with the connector's own attributes
-  refreshLease: z.object({ holder: z.string().min(1), expiresAt: Instant }).readonly().optional(),
-  createdAt: Instant,
-  updatedAt: Instant,
+  tenants: z.array(Tenant).min(1).readonly(),  // what the sign-in reaches, with the connector's own attributes
 }).readonly();
 
-export const ConnectionRecord = z.object({
-  connectionId: ConnectionId,
-  ownerId: OwnerId,
-  grantId: GrantId,
-  configId: ConfigId,
-  label: z.string().min(1),
-  tenant: Tenant,
-  // Set by inspection (`connector-contract.md` section 3). adapterId says which version of the vendor's API this
-  // connection uses.
-  adapterId: AdapterId,
-  capabilities: Capabilities,
-  inspectedAt: Instant,
-  createdAt: Instant,
+// Inside SignInSession.
+export const SessionPayload = z.object({
+  layout: z.literal(1),
+  connectorId: ConnectorId,
+  access: z.enum(['read', 'read_write']),
+  redirectUri: z.url(),
+  pkceVerifier: z.string().min(43).max(128).optional(),
+  expiresAt: Instant,
 }).readonly();
 ```
 

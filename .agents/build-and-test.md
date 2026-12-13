@@ -92,7 +92,7 @@ Layers:
 
 1. Unit tests next to each module's concern, in `test/unit/`. Pure functions with plain values; runtime parts with
    the mock fetch and the fake clock. Examples: money conversion, cursor encoding, retry delay computation, limiter
-   window math, refresh coordination with a store mock that forces conflicts, each mapper with each fixture.
+   window math, credential refresh with a mock `updateCredentials`, each mapper with each fixture.
 2. Contract tests in `test/contract/`: core runtime with the testkit's fake connector; each real connector with
    `runConnectorContract` and its fixtures, and `runClientSuite` (`connector-contract.md` section 10).
 3. Package tests: `npm run typecheck:package` builds the package, type checks the files in `test/consumer/` that load
@@ -102,13 +102,14 @@ Layers:
    connector's README. They settle unsettled specifics and record new fixtures (scrubbed). Never run in `npm test` or
    in CI by default.
 
-Required cases for refresh coordination (core), each with a fake clock and a store mock:
+Required cases for credential refresh (core), each with a fake clock and a mock `updateCredentials` over one saved text:
 
-- two concurrent calls in one process cause one vendor refresh;
-- two "processes" (two core instances sharing one MemoryStore) cause one vendor refresh;
-- a holder that crashes after claiming the lease is recovered after lease expiry;
-- `invalid_grant` marks the grant `reauthorization_required` and fires the hook once;
-- the lease is never shorter than twice the refresh timeout (options validation).
+- two calls at once on one handle cause one vendor refresh;
+- two handles with the same saved credentials, and a mock that locks, cause one vendor refresh, and both end with the new
+  token;
+- a `401` on a token that has not expired causes one vendor refresh and one retry;
+- when the vendor refuses, the saved text is unchanged and the call returns `auth_required`;
+- when `updateCredentials` throws, the call returns `unavailable` and the next call tries again.
 
 Required cases for computed reports: a fixed set of ledger lines with known totals across two fiscal years, checking
 trial balance balances, P&L net income, balance sheet equation (assets = liabilities + equity including retained and

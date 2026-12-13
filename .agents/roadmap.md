@@ -21,18 +21,18 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 
 ## M2. Core runtime
 
-- Do: HTTP client with classification and retries, limiter, clock, ids, logger, store interface and `MemoryStore`,
-  refresh coordination, registry with registration checks, setup, config loading, owners, the link steps, connection facade with input and output
-  validation, pagination, hooks.
-- Done when: the required refresh coordination cases in `build-and-test.md` pass; retries and limiter are proven on
-  the fake clock; registration checks reject each invalid manifest case.
+- Do: HTTP client with classification and retries, limiter, clock, ids, logger, `connect`, the
+  sign-in functions, credential refresh, connection handle with input and output validation, pagination, `onRequest`.
+- Done when: the required credential refresh cases in `build-and-test.md` pass; retries and limiter are proven on
+  the fake clock.
 
 ## M3. Testkit and fake connector
 
-- Do: mock fetch, fake clock, fixture loader, `runConnectorContract`, `runClientSuite`, and two fake connectors (in
+- Do: mock fetch, fake clock, fixture loader, `checkConnector`, `runConnectorContract`, `runClientSuite`, and two fake connectors (in
   testkit's tests) with different capabilities. One uses every part of the contract, with two adapters live at once.
 - Done when: both fake connectors pass both suites, and a deliberately broken copy fails each of the suites' checks; the
-  swap test passes (`connector-contract.md` section 10.2); a connection moves from the old adapter to the new one with its stored ids working.
+  swap test passes (`connector-contract.md` section 10.2); a company moves from the old adapter to the new one
+  with the ids the host saved still working; `checkConnector` reports each fault.
 
 ## M4. Computed reports
 
