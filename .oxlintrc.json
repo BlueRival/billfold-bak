@@ -108,13 +108,17 @@
         // A parameter type that this code writes out lets nothing of the value be changed.
         // A method counts as fixed. The Error of the language and the syntax node of the
         // linter are types of others, and not ours to change. A zod brand exists only in the
-        // type, so there is nothing of it to change.
+        // type, so there is nothing of it to change, and nothing changes a zod schema.
         "typescript/prefer-readonly-parameter-types": [
           "error",
           {
             "allow": [
               { "from": "lib", "name": ["Error"] },
-              { "from": "package", "name": ["$brand"], "package": "zod" },
+              {
+                "from": "package",
+                "name": ["$brand", "ZodType"],
+                "package": "zod"
+              },
               { "from": "package", "name": ["Ranged"], "package": "oxlint" }
             ],
             "ignoreInferredTypes": true,
