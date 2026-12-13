@@ -101,7 +101,7 @@ schedule. A connector package can serve all of them at the same time. No host se
 - An adapter is removed from the package only after the vendor has ended that version.
 - The version is never in a value returned to the host: not in a record, an error, a hook or `Capabilities`.
 
-## 4. Auth## 3. Auth
+## 4. Auth
 
 ```ts
 export interface ConnectorAuth {
