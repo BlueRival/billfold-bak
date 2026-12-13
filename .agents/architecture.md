@@ -80,21 +80,25 @@ The host owns persistence. Core defines the interface and ships `MemoryStore` fo
 
 ```ts
 interface BillfoldStore {
-  getGrant(grantId: GrantId): Promise<GrantRecord | undefined>;
+  getGrant(grantId: GrantId): Promise<StoredGrant | undefined>;
   // expectedVersion null means "must not exist yet". Returns 'conflict' when the stored version differs.
-  putGrant(record: GrantRecord, expectedVersion: number | null): Promise<'ok' | 'conflict'>;
+  putGrant(record: StoredGrant, expectedVersion: number | null): Promise<'ok' | 'conflict'>;
   deleteGrant(grantId: GrantId): Promise<void>;
-  getConnection(connectionId: ConnectionId): Promise<ConnectionRecord | undefined>;
-  putConnection(record: ConnectionRecord): Promise<void>;
+  getConnection(connectionId: ConnectionId): Promise<StoredConnection | undefined>;
+  putConnection(record: StoredConnection): Promise<void>;
   deleteConnection(connectionId: ConnectionId): Promise<void>;
-  listConnectionsByGrant(grantId: GrantId): Promise<readonly ConnectionRecord[]>;
+  listConnectionsByGrant(grantId: GrantId): Promise<readonly StoredConnection[]>;
 }
+type StoredGrant = { readonly grantId: GrantId; readonly version: number; readonly payload: string };
+type StoredConnection = { readonly connectionId: ConnectionId; readonly grantId: GrantId; readonly payload: string };
 ```
 
-- `GrantRecord` and `ConnectionRecord` are zod schemas in `model/`. Core validates every record it reads from the
-  store, since the store is host code.
-- Credentials are secrets. The docs tell hosts to encrypt them at rest. Core never logs them; the logger interface
-  takes only string, number and boolean fields, and core never passes a credential into it.
+- `payload` is text that only core reads. It holds the `GrantRecord` or `ConnectionRecord` of `unified-model.md` section
+  11, with a number for its own layout so that a later release can read what an earlier one wrote. Hosts store it and
+  hand it back unchanged.
+- Core validates every payload it reads from the store, since the store is host code.
+- Credentials are secrets. They are inside the grant's `payload`, and the docs tell hosts to encrypt that column at
+  rest. Core never logs them; the logger interface takes only string, number and boolean fields, and core never passes a credential into it.
 
 ### 3.4 Token refresh coordination
 
@@ -127,16 +131,18 @@ Invariants, enforced when options are validated:
 ### 3.5 Auth flow (host view)
 
 ```ts
-const start = await billfold.auth.start({ connectorId: 'xero', redirectUri, state, scopes });
-// start.value: { authorizationUrl, pkceVerifier? }. The host keeps state and pkceVerifier with the user's session.
-const done = await billfold.auth.finish({ connectorId: 'xero', redirectUri, callbackParams, pkceVerifier });
+const start = await billfold.auth.start({ connectorId, redirectUri, state, access: 'read_write' });
+// start.value: { authorizationUrl, session }. session is opaque text. The host keeps it and state for this user.
+const done = await billfold.auth.finish({ connectorId, redirectUri, callbackParams, session });
 // done.value: { grantId, tenants: readonly TenantSummary[] }. Core has stored the grant.
 await billfold.connections.create({ connectionId, grantId, tenantId: done.value.tenants[0].tenantId });
+await billfold.connections.inspect(connectionId);  // looks again at what this company can do; returns Capabilities
 await billfold.connections.remove(connectionId);   // removes the connection; revokes the grant when it was the last
 ```
 
 - `state` is created and checked by the host. Core passes it through and never decides CSRF policy.
-- Scopes default to what the connector needs for the unified operations it supports. The host may narrow them.
+- `access` is `read` or `read_write`. The connector asks the vendor for the matching scopes, and `capabilities()` leaves
+  out what the access does not allow.
 - Supported grant types are declared in the connector manifest. Version 1 implements authorization code (with PKCE
   where the vendor supports it). Client credentials (Sage Intacct) and JWT bearer (NetSuite machine to machine)
   come later (roadmap).
@@ -153,13 +159,27 @@ const pl = await conn.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-3
 ```
 
 - Every object type has the same operation set: `list`, `all` (async iterator over every page), `get`, `create`,
-  `update`, `void`, `delete`, `listDeleted`. An operation the connector does not support returns error
-  `unsupported`; `capabilities()` says beforehand which ones exist.
+  `update`, `void`, `delete`, `listDeleted`. `capabilities()` says beforehand what this
+  connection can do, down to the field, and anything outside it returns `unsupported` (`unified-model.md` section 8).
 - Every call validates its input with the unified write schema before anything goes out, so plain JavaScript callers
   get the same protection as TypeScript callers. Invalid input returns `validation_failed` with paths.
 - Every value a connector returns is validated against the unified read schema before the host sees it. A failure
-  returns `vendor_response_invalid` naming the connector, object and path. That is a connector bug or a vendor
-  change, and it is logged at error level.
+  returns `response_invalid`. That is a connector bug or a vendor change, and it is logged at error level with the
+  path.
+
+### 3.7 What a host may know about a vendor
+
+A host is written once, against the unified model and `Capabilities`, and works with every connector as far as that
+accounting system allows. Vendor facts appear to the host in two places only, both at setup:
+
+- the options of a connector's factory (app credentials, sandbox or production), given once to `createBillfold`;
+- the connector's id and display name, so a person can pick their accounting system.
+
+Everything else a host receives is in the unified model's terms: records, errors, capabilities, reports, hooks. A test
+in the testkit's suite proves it per connector (`connector-contract.md` section 10). A host that has to write
+`if (connectorId === ...)` has found a defect in Billfold.
+
+Versions of a vendor's API are inside the connector (`connector-contract.md` section 3).
 
 ## 4. HTTP, retries, limits
 
@@ -184,7 +204,7 @@ const pl = await conn.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-3
 
 ### 4.3 Limiter
 
-- Connectors declare limit rules in their manifest: `{ scope: 'tenant' | 'grant' | 'app', kind: 'rate', limit,
+- Each adapter declares its limit rules: `{ scope: 'tenant' | 'grant' | 'app', kind: 'rate', limit,
   windowMs }` or `{ scope, kind: 'concurrency', limit }`. Daily quotas are declared for documentation and are not
   enforced by waiting; the vendor's quota response maps to `quota_exhausted`.
 - The default limiter is in memory: a sliding window per rate rule and a semaphore per concurrency rule, keyed by
@@ -218,12 +238,13 @@ from the testkit and never wait in real time.
 
 Two sources, chosen per report and per connector:
 
-- `native`: the connector calls the vendor's report API and maps it to the unified report schema.
+- `native`: the connector calls the vendor's report API and returns amounts per account. Core lays the report out.
 - `computed`: core computes the report from unified data the connector supplies (accounts, ledger lines, open
   documents, company info), with pure functions in `reports/`.
 
-The manifest declares, per report, `native`, `computed`, or absent. The host can request `source: 'native' |
-'computed' | 'auto'` (auto prefers native). Version 1 computes accrual basis only; cash basis is native only.
+Core uses the native source when the adapter has a handler for the report and the basis, and computes otherwise. The
+host does not choose and is not told: the report has the same layout and rules either way. Version 1 computes accrual
+basis only, so cash basis is in `capabilities()` only where it is native.
 
 Computation rules:
 
@@ -258,7 +279,11 @@ type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false
 
 - Logger: `debug`, `info`, `warn`, `error`, each `(event: string, fields: Readonly<Record<string, string | number |
   boolean>>)`. Events are stable snake_case names (for example `grant_refresh_failed`).
-- `onRequest({ connectorId, connectionId, operation, status, attempt, durationMs })` for metrics.
+- `onRequest({ connectorId, connectionId, operation, outcome, attempt, durationMs })` for metrics. `outcome` is `ok` or
+  an error code.
+- The log is the one place for a vendor's own facts, for a person who has to find a fault: the HTTP status, the vendor's
+  error code and the adapter id, at `debug`. The vendor's message text is not logged, since it can repeat customer data.
+  Nothing in the log is part of the interface, and the docs say not to build on it.
 - `onGrantStatusChange({ grantId, connectorId, from, to })` so the host can ask its user to reconnect.
 - Hooks are awaited with a timeout and their failures are logged, never propagated into the data call.
 

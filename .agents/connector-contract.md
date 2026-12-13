@@ -23,6 +23,23 @@ export const XeroOptions = z.object({
 export interface Connector {
   readonly manifest: ConnectorManifest;
   readonly auth: ConnectorAuth;
+  readonly adapters: readonly [Adapter, ...Adapter[]];   // newest first
+  // Looks at one company and says which adapter serves it and what that company cannot use of it.
+  inspect(ctx: CallContext): Promise<Result<Inspection>>;
+}
+
+export interface Inspection {
+  readonly adapterId: AdapterId;
+  readonly capabilities: Capabilities;      // the adapter's own, or less: never more
+}
+
+// One version of the vendor's API.
+export interface Adapter {
+  readonly id: AdapterId;
+  readonly retiresOn?: LocalDate;           // the day the vendor has said it ends this version
+  readonly capabilities: AdapterCapabilities;
+  readonly limits: readonly LimitRule[];
+  readonly classify: Classifier;
   readonly company: CompanyHandler;
   readonly objects: ObjectHandlers;
   readonly reports: ReportHandlers;
@@ -32,62 +49,86 @@ export interface Connector {
 
 ## 2. Manifest
 
-Plain data, a zod schema in core. Core reads it at registration and checks it against the handlers (see 8).
+What is true of the vendor whichever version of its API is used. Plain data, a zod schema in core.
 
 ```ts
 export const ConnectorManifest = z.object({
   id: ConnectorId,
   displayName: z.string().min(1),
   tenancy: z.enum(['one_per_grant', 'many_per_grant']),
-  contactRoles: z.enum(['combined', 'separate']),
   grantTypes: z.array(z.enum(['authorization_code', 'client_credentials', 'jwt_bearer'])).readonly(),
   pkce: z.boolean(),
   refreshTokenRotation: z.enum(['every_refresh', 'periodic', 'none', 'unknown']),
-  limits: z.array(LimitRule).readonly(),
-  objectFeatures: z.partialRecord(ObjectType, z.object({
-    modifiedSince: z.enum(['reliable', 'best_effort', 'none']),
-    optimisticConcurrency: z.boolean(),
-    notes: z.array(z.string()).readonly(),
-  }).readonly()),
-  reports: z.partialRecord(ReportKind, ReportCapabilities),
 }).readonly();
 ```
 
-Operations are not listed in the manifest. They are derived from which handler methods exist (section 4), so the two
-can never disagree.
+`AdapterCapabilities` is `Capabilities` (`unified-model.md` section 8) without `connectorId` and without `operations`.
+Operations are derived from which handler methods exist (section 5), so the two can never disagree. A report that the
+connector has no handler for, and for which core has the data, is computed by core.
 
-## 3. Auth
+## 3. Versions of a vendor's API
+
+Vendors keep several versions of an API live at once, and move companies or endpoints between them on their own
+schedule. A connector package can serve all of them at the same time. No host sees a difference, except in what
+`Capabilities` says is possible.
+
+- An adapter is one version of the vendor's API. Where a vendor versions each endpoint separately, an adapter is one
+  tested set of those versions. Its id names the version (`v3-75`, `2023-09-25`).
+- Each adapter has its own folder, `src/<adapter id>/`, with its own vendor schemas, mappings, `classify.ts` and
+  fixtures. Two adapters share code only when it is the same fact in both. A new version starts as a new folder, and the
+  adapter that customers are using is not edited to make room for it.
+- `inspect` chooses the newest adapter that serves the company. Core calls it when a connection is created, when the
+  host calls `connections.inspect`, when the stored adapter is no longer in the package, and when a request is
+  classified `version_gone`. Core stores the answer in the connection record. At no other time does a connection change
+  version, so installing a connector release with a new adapter changes nothing for a connection already linked.
+- After `version_gone`, core inspects once and repeats the request once, if the request is marked `retrySafe`. If it is
+  not, or if the new answer names the same adapter, the call returns `unavailable`.
+- Ids are the same through every adapter of a connector. When a vendor's new version changes its ids, the new adapter
+  translates, so ids a host has stored keep working. A vendor change that makes this impossible is a question for the
+  owner before any code.
+- Core puts the adapter's id in every cursor, and continues a list with the adapter that started it. When that adapter
+  is gone, the call returns `cursor_expired`.
+- `expectedVersion` from before a change of adapter may return `conflict`. The host reads the record again, as it does
+  for any conflict.
+- When `retiresOn` is less than 90 days away, core logs `adapter_retiring` once per connection and process.
+- An adapter is removed from the package only after the vendor has ended that version.
+- The version is never in a value returned to the host: not in a record, an error, a hook or `Capabilities`.
+
+## 4. Auth## 3. Auth
 
 ```ts
 export interface ConnectorAuth {
   // Build the vendor's authorize URL. Pure; no I/O.
   authorizationUrl(input: {
-    redirectUri: string; state: string; scopes?: readonly string[]; pkceChallenge?: string;
+    redirectUri: string; state: string; access: 'read' | 'read_write'; pkceChallenge?: string;
   }): string;
 
   // Exchange the callback's code for credentials and list the tenants the grant reaches.
   exchange(ctx: AuthContext, input: {
     redirectUri: string; callbackParams: Readonly<Record<string, string>>; pkceVerifier?: string;
-  }): Promise<Result<{ credentials: Credentials; tenants: readonly TenantSummary[] }>>;
+  }): Promise<Result<{ credentials: Credentials; tenants: readonly Tenant[] }>>;
 
   // Refresh. 'invalid_grant' (or the vendor's equivalent) returns error auth_required, which core treats as final.
   refresh(ctx: AuthContext, credentials: Credentials): Promise<Result<Credentials>>;
 
   // Tenants reachable now (a Xero user may add organisations later).
-  listTenants(ctx: AuthContext, credentials: Credentials): Promise<Result<readonly TenantSummary[]>>;
+  listTenants(ctx: AuthContext, credentials: Credentials): Promise<Result<readonly Tenant[]>>;
 
   // Revoke at the vendor where supported. Absent means the vendor has no revoke endpoint.
   revoke?(ctx: AuthContext, credentials: Credentials): Promise<Result<void>>;
 }
 ```
 
+- The connector turns `access` into the vendor's scopes. Scope names never appear in the host's interface.
+- Auth is one per connector, since a grant can outlive a version of the data API. When a vendor changes its sign-in, the
+  connector tells old and new credentials apart by a value it keeps in `credentials.attributes`.
 - PKCE verifier and challenge are generated by core (S256) when `manifest.pkce` is true.
 - Vendor-specific values needed for later calls (Zoho data center domain, NetSuite account id, QuickBooks realm id)
   are stored in `credentials.attributes` or `tenant.attributes`. The connector defines and validates their shape with
   its own zod schema; core treats them as an opaque string map.
-- `AuthContext` gives the connector `http` (section 6) without a bearer token, the clock, and the logger.
+- `AuthContext` gives the connector `http` (section 7) without a bearer token, the clock, and the logger.
 
-## 4. Object handlers
+## 5. Object handlers
 
 ```ts
 export interface ObjectHandler<R, C, U> {
@@ -126,24 +167,30 @@ export interface LedgerHandler {
 }
 
 export type ReportHandlers = {
-  readonly [K in ReportKind]?: (ctx: CallContext, request: ReportRequestOf<K>) => Promise<Result<ReportOf<K>>>;
+  readonly [K in ReportKind]?: (ctx: CallContext, request: ReportRequestOf<K>) => Promise<Result<NativeReportOf<K>>>;
 };
+// NativeReportOf<K> is the amounts of the report without its layout: per column, an amount for each account (or for a
+// StatementSection, when tied to no account), and the totals the vendor states. Core builds the report from it. Its
+// schemas are written with the reports, in M4.
 ```
 
 Rules for handlers:
 
 - Input is already validated by core against the unified write schema. The handler maps it, sends it, maps the
   response. It does not validate unified input again.
-- Vendor responses are parsed with the connector's own zod schemas of the vendor payload (`src/vendor/*.ts`), then
-  mapped by pure functions (`src/map/*.ts`). A parse failure returns `vendor_response_invalid` with the zod issues.
+- Vendor responses are parsed with the adapter's own zod schemas of the vendor payload (`src/<adapter id>/vendor/*.ts`),
+  then mapped by pure functions (`src/<adapter id>/map/*.ts`). A parse failure returns `response_invalid`. Core logs the
+  paths that failed and does not return them, since they name the vendor's fields.
 - Mapping functions are pure, total and tested with fixtures. They never call I/O.
 - A vendor value that has no unified equivalent is not invented. Either it maps to a documented unified value, or the
-  handler returns `vendor_response_invalid` and the mapping gap becomes a spec question.
+  handler returns `response_invalid` and the mapping gap becomes a spec question.
+- A handler never ignores part of its input. What the vendor cannot take is `unsupported` in the adapter's `fields`,
+  and core refuses it before the handler is called.
 - Core validates every handler result against the unified read schema before returning it to the host.
 - `update` with `expectedVersion` when the vendor supports concurrency tokens sends it; when the vendor does not, and
   `optimisticConcurrency` is false, core rejects the call with `unsupported` before calling the handler.
 
-## 5. Call context
+## 6. Call context
 
 ```ts
 export interface CallContext {
@@ -156,7 +203,7 @@ export interface CallContext {
 }
 ```
 
-## 6. HTTP client and response classification
+## 7. HTTP client and response classification
 
 ```ts
 export interface HttpRequest {
@@ -182,7 +229,11 @@ export interface HttpResponse {
 export type Classification =
   | { readonly kind: 'ok' }
   | { readonly kind: 'retry'; readonly afterMs?: number; readonly reason: ErrorCode }
-  | { readonly kind: 'error'; readonly error: Omit<BillfoldError, 'connectorId' | 'connectionId' | 'operation'> };
+  | { readonly kind: 'version_gone' }      // the vendor has ended this version of its API; see section 3
+  | { readonly kind: 'error'; readonly code: ErrorCode; readonly reason?: RejectionReason;
+      readonly paths?: readonly string[];   // unified field paths, never the vendor's
+      readonly retryAfterMs?: number;
+      readonly vendorCode?: string };       // logged by core, never returned to the host
 
 export interface HttpClient {
   // Sends, applies core policy, classifies with `classify`. On 'ok' parses the body as JSON and returns it through
@@ -196,39 +247,46 @@ export type Classifier = (response: HttpResponse) => Classification;
 - `JsonValue` is a JSON value type defined in core without recursion in its declaration where TypeScript allows it;
   if a self-referencing type alias is unavoidable for JSON, it is the one documented exception, limited to `JsonValue`,
   and no function traverses it recursively.
-- Each connector has one `classify.ts` that knows the vendor's error shapes. Status codes alone are not enough for
+- Each adapter has one `classify.ts` that knows the vendor's error shapes. Status codes alone are not enough for
   several vendors (QuickBooks returns faults with 400; Xero returns validation errors in 400 with an element list;
   Zoho returns a `code` field with 200 or 4xx). Classification reads the body when needed.
 - Core handles: network errors, aborts, timeouts, the 401 refresh-and-retry, and retries per the policy.
 
-## 7. Pagination helpers
+## 8. Pagination helpers
 
 Core exports helpers connectors use to encode cursors, so every connector's cursor is opaque and versioned the same
 way: `encodeCursor({ v: 1, ...fields })` produces a base64url JSON string; `decodeCursor(cursor, schema)` returns a
-Result. A cursor from another connector or an old version returns `validation_failed`.
+Result. Core wraps it with the connector's and the adapter's id. A cursor from another connector returns
+`validation_failed`; one whose adapter is gone, or that the adapter can no longer read, returns `cursor_expired`.
 
-## 8. Registration checks
+## 9. Registration checks
 
 At `createBillfold`, core checks every connector and throws `BillfoldUsageError` when:
 
 - the manifest fails its schema, or two connectors share an id;
-- an object has handlers but no entry in `objectFeatures`, or the reverse;
-- a report is declared `native` without a handler, or `computed` without the data it needs (ledger handler and
-  account list for statements; invoice or bill list for aging);
+- two adapters of one connector share an id;
+- an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
+- the `fields` of an object miss a field of the unified type, or name one it does not have;
+- a report is declared with neither a handler nor the data core needs to compute it (ledger handler and account list for
+  statements; invoice or bill list for aging);
 - `optimisticConcurrency` is true for an object with no `update`.
 
-## 9. Testkit contract suite
+## 10. Testkit contract suite
 
 `billfold/testkit` exports `runConnectorContract({ connector, fixtures })`. A connector's test file calls it once. It
-runs, for each declared operation, against the mock fetch:
+runs, for each adapter and each declared operation, against the mock fetch:
 
 1. A success response from fixtures maps to a value that passes the unified read schema.
 2. Every error fixture classifies to its expected error code and retryability.
 3. A list with two pages walks both pages and stops; a repeated cursor ends with `internal`.
 4. A write sends a request whose body matches the recorded expected request fixture.
 5. A `401` triggers exactly one refresh and one retry.
-6. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
+6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
+   by at least one fixture. No fixture fills a field declared unreadable.
+7. The text of error fixtures, vendor codes and adapter ids appear nowhere in what the host is given.
+8. Adapters given fixtures of the same record return the same id for it.
+9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
 
-Fixture layout per connector: `test/fixtures/<object>/<case>.json` with
+Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json` with
 `{ source: "<vendor doc URL or 'sandbox YYYY-MM-DD'>", request?: {...}, response: { status, headers, body } }`. Every
 fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).

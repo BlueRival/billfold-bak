@@ -5,7 +5,10 @@ below must be confirmed against the vendor's official docs before it is coded (A
 manual"). Items under "Unsettled" are settled by sandbox calls during that connector's milestone; until settled, the
 feature that depends on one is reported as not done.
 
-Default limits below are starting values in each manifest. Hosts override per connection.
+Each section names the connector's first adapter: the version, or set of versions, of the vendor's API it starts with
+(`connector-contract.md` section 3).
+
+Default limits below are starting values in each adapter. Hosts override per connection.
 
 ## 1. QuickBooks Online (`quickbooks-online`)
 
@@ -19,12 +22,13 @@ Default limits below are starting values in each manifest. Hosts override per co
 - Objects: Account, Customer, Vendor, Item, TaxCode/TaxRate (read), Class, Department (tracking, read), Invoice,
   CreditMemo, Payment, Bill, VendorCredit, BillPayment, JournalEntry.
 - Sync: queries filter on `MetaData.LastUpdatedTime` (`reliable`). Deletes from Change Data Capture, which reaches
-  back 30 days: `listDeleted` returns `validation_failed` for a `since` older than 30 days.
+  back 30 days: `deletedWithinDays: 30`.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
   computed cross-check.
 - Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
-- Minor version: pin the `minorversion` query parameter in one constant; changing it is a reviewed change.
+- First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
+  changes anything the connector reads or writes.
 - Unsettled: the error code returned for a stale `SyncToken` (believed 5010); exact concurrency limit.
 
 ## 2. Xero (`xero`)
@@ -33,6 +37,7 @@ Default limits below are starting values in each manifest. Hosts override per co
 - Auth: OAuth 2.0 authorization code with PKCE supported. One token reaches every organisation the user connected:
   `tenancy: many_per_grant`. Tenants from the connections endpoint. Every call sends the `xero-tenant-id` header from
   the connection's tenant id. Refresh token rotates on every refresh (`every_refresh`).
+- First adapter: `2.0` (path `api.xro/2.0`).
 - Contacts: one Contact with customer and supplier flags: `contactRoles: combined`.
 - Objects: Accounts, Contacts, Items, TaxRates (read), TrackingCategories with options (read), Invoices (ACCREC
   invoice, ACCPAY bill), CreditNotes (ACCRECCREDIT credit note, ACCPAYCREDIT vendor credit), Payments (split into
@@ -43,7 +48,7 @@ Default limits below are starting values in each manifest. Hosts override per co
 - Reports: native trial balance, profit and loss, balance sheet, aged receivables and payables (aged reports are per
   contact in the API; the connector loops contacts with open balances, or core computes aging: decide by measured call
   count in the milestone and record it here). Ledger lines from the Journals endpoint, which needs an Advanced plan
-  partner tier: without it, `ledger_line` and computed reports return `plan_restricted`.
+  partner tier: without it, inspection leaves `ledger_line` and the computed reports out of the capabilities.
 - Limits: 60 per minute per tenant, 5 concurrent per tenant, 5,000 per day per tenant (declared), app-wide minute
   limit (declared).
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values.
@@ -51,7 +56,8 @@ Default limits below are starting values in each manifest. Hosts override per co
 ## 3. Sage Intacct (`sage-intacct`)
 
 - Notes: `vendors/sage-intacct-rest.md` (REST, the target), `vendors/sage-intacct.md` (legacy XML, reference only).
-- API: the REST API only. The XML API is not used.
+- API: the REST API only. The XML API is not used. First adapter: `v1`. The vendor says it supports an old version for two
+  years after a new one.
 - Auth: OAuth 2.0 authorization code. One company per grant (`one_per_grant`); entity selection, when the company has
   multiple entities, is a tenant attribute. Client credentials grant comes later.
 - Contacts: customers and vendors separate: `contactRoles: separate`.
@@ -72,6 +78,7 @@ Default limits below are starting values in each manifest. Hosts override per co
 ## 4. Zoho Books (`zoho-books`)
 
 - Notes: `vendors/zoho-books-platform.md`, `vendors/zoho-books-objects.md`.
+- First adapter: `v3` (path `books/v3`).
 - Auth: Zoho OAuth 2.0 authorization code. Accounts live in data centers; the callback's `accounts-server` (or the
   location parameter) picks the accounts and API domain, stored in `credentials.attributes`. One token reaches every
   organization of the user: `tenancy: many_per_grant`, tenant id = `organization_id`, sent on every call. Refresh
@@ -89,6 +96,8 @@ Default limits below are starting values in each manifest. Hosts override per co
 ## 5. FreshBooks (`freshbooks`)
 
 - Notes: `vendors/freshbooks.md`.
+- First adapter: `2023-09-25`. The vendor versions endpoints separately, by header, so the adapter is a set: that
+  `x-api-version` for journal entries, `Api-Version: alpha` for aging, none elsewhere.
 - Auth: OAuth 2.0 authorization code. One token per user reaching several businesses and accounts:
   `tenancy: many_per_grant`. Accounting calls use the `accountId`; some calls use the `businessId`; ledger-style
   calls (chart of accounts, journal entries, financial reports) use the `business_uuid` from the identity call. All
@@ -100,12 +109,14 @@ Default limits below are starting values in each manifest. Hosts override per co
 - Sync: `updated_min` search filter (`best_effort`). Deletes via `vis_state` (deleted) on list with a filter.
 - Reports: native profit and loss, balance sheet, trial balance, general ledger, aging (the aging API is labelled
   alpha). Company home currency and fiscal year start are not stated in the docs; settle in the milestone.
-- Limits: not published. Start with 60 per minute and 4 concurrent per account, mark as a guess in the manifest notes.
+- Limits: not published. Start with 60 per minute and 4 concurrent per account, marked as a guess in a comment
+  beside the value.
 - Unsettled: rate limit numbers; access token lifetime; invoice status as integer or string; expense status values.
 
 ## 6. Oracle NetSuite (`netsuite`)
 
 - Notes: `vendors/netsuite.md`.
+- First adapter: `v1` (record service and query service).
 - API: REST web services for records, SuiteQL (through the REST query endpoint) for lists, ledger lines and deleted
   records.
 - Auth: OAuth 2.0 authorization code, account-specific hosts built from the account id (a tenant attribute).

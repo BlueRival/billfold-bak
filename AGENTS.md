@@ -17,7 +17,7 @@ of which spec file to read for which work.
 
 ## Status
 
-Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, in order.
+The scaffold (M0) is built; nothing of the library itself is. Work follows `.agents/roadmap.md` milestone by milestone, in order.
 
 ## Manifest: read before acting
 
@@ -77,6 +77,10 @@ Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, 
 
 - Core never contains a vendor name, endpoint, field name, status code or quirk. If core needs to know about a
   vendor behavior, the connector contract gets a generic concept for it, decided in the spec first.
+- Nothing a host receives carries a vendor's own names, codes, messages, versions or behavior. What differs between
+  systems is a value in `Capabilities`, in accounting terms (`.agents/architecture.md` section 3.7).
+- Each live version of a vendor's API is its own adapter inside the connector (`.agents/connector-contract.md`
+  section 3).
 - Connectors never implement what core already does: retries, rate limiting, token refresh coordination,
   pagination loops, report computation, validation of unified output.
 - A problem is never fixed by moving it across the core/connector boundary. Fix it on the side that owns it.
@@ -137,8 +141,6 @@ Nothing is built yet. Work follows `.agents/roadmap.md` milestone by milestone, 
 - Publishing to npm (apart from 0.0.x test releases, which are approved) and pushing tags are the owner's decisions.
 
 ## Commands
-
-Defined in milestone M0; until then they do not exist.
 
 | Command | What it does |
 |---|---|

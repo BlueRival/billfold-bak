@@ -7,10 +7,10 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 ## M0. Scaffold
 
 - Do: root `package.json`, the TypeScript, oxlint, Prettier and vitest configs, the lint rules in
-  `build-and-test.md` section 5 with their own tests, core exporting one small function, the build, the consumer
+  `build-and-test.md` section 5 with their own tests, core exporting one schema, the build, the consumer
   checks, `metrics.json` and `npm run metrics`, the pre-commit hook, the CI workflow file.
 - Done when: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`, `npm run typecheck:package` and
-  `npm run metrics` pass; the consumer files import the function with `import` and with `require`; the recursion rule
+  `npm run metrics` pass; the consumer files load it with `import` and with `require`; the recursion rule
   flags a recursive fixture and passes a loop.
 
 ## M1. Unified model
@@ -30,13 +30,13 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 ## M3. Testkit and fake connector
 
 - Do: mock fetch, fake clock, fixture loader, `runConnectorContract`, a fake connector (in testkit's tests) that uses
-  every part of the contract.
-- Done when: the fake connector passes the contract suite, and a deliberately broken copy fails each of the six suite
-  checks.
+  every part of the contract, with two adapters live at once.
+- Done when: the fake connector passes the contract suite, and a deliberately broken copy fails each of the suite's
+  checks; a connection moves from the old adapter to the new one with its stored ids working.
 
 ## M4. Computed reports
 
-- Do: the report functions in `architecture.md` section 6 and the `source: auto` choice in the facade.
+- Do: the report functions in `architecture.md` section 6 and the choice between native and computed in core.
 - Done when: the required computed report cases pass.
 
 ## M5. QuickBooks Online connector

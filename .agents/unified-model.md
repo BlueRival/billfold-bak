@@ -36,8 +36,8 @@ export const MinorAmount = z.number().int().safe();
 // Decimal string. No exponent, no plus sign, no leading zeros except "0".
 export const Decimal = z.string().regex(/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/).brand<'Decimal'>();
 
-// YYYY-MM-DD and a real calendar date (refine rejects 2026-02-30).
-export const LocalDate = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) /* .refine(isCalendarDate) */.brand<'LocalDate'>();
+// YYYY-MM-DD and a real calendar date: 2026-02-30 is refused.
+export const LocalDate = z.iso.date().brand<'LocalDate'>();
 
 // UTC instant, e.g. 2026-12-13T07:10:00Z or with milliseconds.
 export const Instant = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?Z$/).brand<'Instant'>();
@@ -51,7 +51,7 @@ export const RecordStatus = z.enum(['active', 'archived']);
   date it was taken.
 - `toMinor(value: Decimal | number, currency: CurrencyCode): Result<number>`. Converts by decimal string
   arithmetic, never by multiplying floats. A number is first turned into its shortest round-trip string
-  (`String(n)`). More fraction digits than the currency allows is an error (`vendor_response_invalid` when the value
+  (`String(n)`). More fraction digits than the currency allows is an error (`response_invalid` when the value
   came from a vendor); Billfold never rounds money silently. An unknown currency is an error.
 - `fromMinor(amount: number, currency: CurrencyCode): Decimal` for writing to vendors.
 - If a real vendor fixture ever shows a total with more digits than its currency allows, that is a design question
@@ -76,7 +76,7 @@ export const Address = z.object({
   city: z.string().optional(),
   region: z.string().optional(),            // state, province, county
   postalCode: z.string().optional(),
-  country: z.string().optional(),           // as the vendor gives it
+  country: z.string().optional(),           // the country's name as it is stored in the company
   countryCode: CountryCode.optional(),      // when the vendor gives a code or the name maps without doubt
 }).readonly();
 
@@ -186,7 +186,7 @@ export const TrackingOption = z.object({
 
 Vendors that keep customers and vendors as separate records (QuickBooks Online, NetSuite, Sage Intacct,
 FreshBooks) return each as its own `Contact` with exactly one of `isCustomer` or `isVendor` true, and compose ids so
-they cannot collide. Their manifest says `contactRoles: 'separate'`, and creating a contact with both or neither
+they cannot collide. Their capabilities say `contactRoles: 'separate'`, and creating a contact with both or neither
 flag returns `validation_failed`.
 
 ## 5. Documents: invoices, credit notes, bills, vendor credits
@@ -246,18 +246,18 @@ export const CreditNote = z.object({ ...DocumentBase, allocations: z.array(Credi
 export const VendorCredit = z.object({ ...DocumentBase, allocations: z.array(CreditAllocation).readonly() }).readonly();
 
 // Write shapes: no RecordMeta, no status except draft or submit choice, no computed totals.
-export const DocumentLineWrite = /* DocumentLine without id, taxAmount optional (sent only when the vendor accepts it) */;
+export const DocumentLineWrite = /* DocumentLine without id */;
 const DocumentWriteBase = {
   number: z.string().optional(),
   contactId: RemoteId,
   issueDate: LocalDate,
-  currency: CurrencyCode.optional(),    // defaults to the contact's or the company's currency, per vendor
+  currency: CurrencyCode,               // required: an amount in minor units means nothing without it
   exchangeRate: Decimal.optional(),
   taxMode: TaxMode,
   lines: z.array(DocumentLineWrite).min(1).readonly(),
   reference: z.string().optional(),
   memo: z.string().optional(),
-  post: z.boolean(),                    // false: create as draft; true: create posted (open)
+  post: z.boolean(),                    // false: create as draft; true: create posted (open). See createModes, section 8
 };
 export const InvoiceCreate = z.object({ ...DocumentWriteBase, dueDate: LocalDate.optional() }).readonly();
 // BillCreate, CreditNoteCreate, VendorCreditCreate follow the same pattern.
@@ -376,64 +376,99 @@ export const UpdateOptions = z.object({ expectedVersion: z.string().min(1).optio
 
 export const DeletedRecord = z.object({ id: RemoteId, deletedAt: Instant.optional() }).readonly();
 
+// One entry per field of the object, by its path in the unified type: "memo", "lines.discountPercent".
+export const FieldCapability = z.object({
+  read: z.boolean(),                                         // false: the field is never filled on read
+  create: z.enum(['required', 'optional', 'unsupported']),
+  update: z.enum(['optional', 'unsupported']),
+  maxLength: z.number().int().positive().optional(),         // text fields, when there is a limit
+  values: z.array(z.string()).readonly().optional(),         // enum fields, when only some values can be written
+}).readonly();
+
 export const ObjectCapabilities = z.object({
   operations: z.array(Operation).readonly(),
+  fields: z.record(z.string(), FieldCapability),
+  createModes: z.array(z.enum(['draft', 'posted'])).readonly(),   // empty for objects that have no `post`
   modifiedSince: z.enum(['reliable', 'best_effort', 'none']),
+  deletedWithinDays: z.number().int().positive().optional(), // how far back list_deleted reaches, when limited
   optimisticConcurrency: z.boolean(),
-  notes: z.array(z.string()).readonly(),      // plain sentences for host developers, e.g. plan requirements
 }).readonly();
 
 export const ReportKind = z.enum([
   'trial_balance', 'profit_and_loss', 'balance_sheet', 'general_ledger', 'aged_receivables', 'aged_payables',
 ]);
 export const ReportCapabilities = z.object({
-  sources: z.array(z.enum(['native', 'computed'])).readonly(),
   basis: z.array(z.enum(['accrual', 'cash'])).readonly(),
 }).readonly();
 
 export const Capabilities = z.object({
   connectorId: ConnectorId,
-  contactRoles: z.enum(['combined', 'separate']),
+  contactRoles: z.enum(['combined', 'separate']),             // can one contact be customer and vendor at once
+  currencies: z.enum(['home_only', 'any']),
   objects: z.partialRecord(ObjectType, ObjectCapabilities),   // check the zod 4 name for a partial record
   reports: z.partialRecord(ReportKind, ReportCapabilities),
 }).readonly();
 ```
+
+What a host can rely on:
+
+- `conn.capabilities()` describes this one connection: what the accounting system, the customer's plan and the granted
+  access allow together. `billfold.connectors()` describes each registered connector at its best, before any company
+  is linked.
+- Everything a host may need to know beforehand is a value in `Capabilities`. There are no free-text notes, and no
+  behavior that a host can only learn from a connector's documentation. A difference between systems that
+  `Capabilities` cannot express is a gap in this file, to be settled here first.
+- Core enforces the table before anything is sent. A call, field, value, create mode or currency outside it returns
+  `unsupported`, with the path of each one in `issues`. Nothing the host sent is dropped or changed silently.
+- A call inside the table never returns `unsupported`. It can still fail for what only the accounting system knows at
+  that moment, with the other codes of section 9. When a plan or a permission was changed after the connection was
+  last inspected, the answer is `plan_restricted` or `permission_denied`, and `connections.inspect` brings the table up
+  to date.
 
 ## 9. Errors and results
 
 ```ts
 export const ErrorCode = z.enum([
   'validation_failed',        // the caller's input does not match the unified schema
-  'unsupported',              // this connector does not offer this operation or report
+  'unsupported',              // outside this connection's capabilities; `issues` names each part that is
   'auth_required',            // the grant must be authorized again by the user
   'permission_denied',        // authorized, but the user's role or the granted scopes do not allow it
-  'plan_restricted',          // the vendor plan or the app's partner tier does not allow it
+  'plan_restricted',          // the company's plan, or the host app's access tier, does not allow it
   'not_found',
-  'conflict',                 // stale expectedVersion, or a duplicate the vendor refuses
-  'vendor_rejected',          // the vendor refused the write for a business rule (closed period, bad account)
+  'conflict',                 // the record changed since expectedVersion was read
+  'rejected',                 // refused for a business rule of the company's books; see `reason`
+  'cursor_expired',           // the cursor can no longer be continued; start the list again
   'rate_limited',             // short-term limit; retryAfterMs when known
   'quota_exhausted',          // daily or monthly quota; retryAfterMs when known
-  'unavailable',              // vendor outage, 5xx, network failure
+  'unavailable',              // outage or network failure
   'timeout',
   'aborted',                  // the caller's abort signal fired
-  'vendor_response_invalid',  // the vendor's response did not match what the connector expects
+  'response_invalid',         // the accounting system sent something the connector does not understand
   'internal',                 // a bug in Billfold or a connector
+]);
+
+// Why a write was rejected, in accounting terms.
+export const RejectionReason = z.enum([
+  'period_closed', 'duplicate_number', 'duplicate_name', 'account_not_allowed', 'record_inactive', 'record_in_use',
+  'record_locked', 'already_paid', 'over_allocated', 'tax_not_allowed', 'other',
 ]);
 
 export const BillfoldError = z.object({
   code: ErrorCode,
-  message: z.string().min(1),                // plain sentence for the host developer
+  message: z.string().min(1),                // plain sentence, written by core, the same for every connector
+  reason: RejectionReason.optional(),        // present when code is 'rejected'
   retryable: z.boolean(),
   retryAfterMs: z.number().int().nonnegative().optional(),
   connectorId: ConnectorId.optional(),
   connectionId: ConnectionId.optional(),
   operation: z.string().optional(),          // e.g. "invoice.create"
-  vendorStatus: z.number().int().optional(), // HTTP status
-  vendorCode: z.string().optional(),         // the vendor's own error code
-  vendorMessage: z.string().optional(),      // returned to the host; never logged by core (may echo data)
   issues: z.array(z.object({ path: z.string(), message: z.string() }).readonly()).readonly().optional(),
 }).readonly();
 ```
+
+An error never carries the accounting system's own status, code or text. A connector gives core a code, and where they
+apply a reason, the paths of fields and a delay; core writes the message. A rejection that fits no reason is `other`,
+and each one met in practice is a candidate for a new reason here.
 
 `Result<T>` is defined in `architecture.md` section 7. Helpers `ok(value)` and `err(error)` live in `model/result.ts`.
 
@@ -443,21 +478,27 @@ Trees are flat lists: each row has a `depth`, so no type or function needs recur
 
 ```ts
 export const ReportBasis = z.enum(['accrual', 'cash']);
-export const ReportSource = z.enum(['native', 'computed']);
 export const ReportColumn = z.object({
-  label: z.string(), from: LocalDate.optional(), to: LocalDate.optional(), asOf: LocalDate.optional(),
+  from: LocalDate.optional(), to: LocalDate.optional(), asOf: LocalDate.optional(),
 }).readonly();
 
+// The parts of a statement, the same for every connection, in this order. A host writes its own headings.
+export const StatementSection = z.enum([
+  'income', 'cost_of_sales', 'gross_profit', 'expense', 'operating_income', 'other_income', 'other_expense',
+  'net_income',
+  'asset', 'liability', 'equity', 'retained_earnings', 'current_year_earnings',
+]);
 export const StatementRow = z.object({
-  kind: z.enum(['header', 'account', 'subtotal', 'total']),
-  label: z.string(),
+  kind: z.enum(['header', 'account', 'total']),
+  section: StatementSection,
   depth: z.number().int().nonnegative(),
-  accountId: RemoteId.optional(),
+  accountId: RemoteId.optional(),             // absent on an 'account' row for an amount tied to no account
+  accountName: z.string().optional(),
   accountType: AccountType.optional(),
   amounts: z.array(MinorAmount).readonly(),   // one per column; sign follows the statement's natural sign
 }).readonly();
 
-const ReportHead = { currency: CurrencyCode, source: ReportSource };
+const ReportHead = { currency: CurrencyCode };
 
 export const ProfitAndLoss = z.object({
   kind: z.literal('profit_and_loss'), ...ReportHead,
@@ -497,7 +538,7 @@ export const GeneralLedger = z.object({
 }).readonly();
 
 export const AgingBucket = z.object({
-  label: z.string(), fromDays: z.number().int(), toDays: z.number().int().optional(),
+  fromDays: z.number().int(), toDays: z.number().int().optional(),
 }).readonly();
 // Default buckets: current (not yet due), 1-30, 31-60, 61-90, over 90 days past due.
 export const AgedReport = z.object({
@@ -512,19 +553,28 @@ export const AgedReport = z.object({
 }).readonly();
 
 export const ReportRequest = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('profit_and_loss'), from: LocalDate, to: LocalDate, basis: ReportBasis, source: z.enum(['native', 'computed', 'auto']) }),
-  z.object({ kind: z.literal('balance_sheet'), asOf: LocalDate, basis: ReportBasis, source: z.enum(['native', 'computed', 'auto']) }),
-  z.object({ kind: z.literal('trial_balance'), asOf: LocalDate, basis: ReportBasis, source: z.enum(['native', 'computed', 'auto']) }),
-  z.object({ kind: z.literal('general_ledger'), from: LocalDate, to: LocalDate, accountIds: z.array(RemoteId).readonly().optional(), source: z.enum(['native', 'computed', 'auto']) }),
-  z.object({ kind: z.literal('aged_receivables'), asOf: LocalDate, source: z.enum(['native', 'computed', 'auto']) }),
-  z.object({ kind: z.literal('aged_payables'), asOf: LocalDate, source: z.enum(['native', 'computed', 'auto']) }),
+  z.object({ kind: z.literal('profit_and_loss'), from: LocalDate, to: LocalDate, basis: ReportBasis }),
+  z.object({ kind: z.literal('balance_sheet'), asOf: LocalDate, basis: ReportBasis }),
+  z.object({ kind: z.literal('trial_balance'), asOf: LocalDate, basis: ReportBasis }),
+  z.object({ kind: z.literal('general_ledger'), from: LocalDate, to: LocalDate, accountIds: z.array(RemoteId).readonly().optional() }),
+  z.object({ kind: z.literal('aged_receivables'), asOf: LocalDate }),
+  z.object({ kind: z.literal('aged_payables'), asOf: LocalDate }),
 ]);
 ```
 
-Version 1 report rules: a native report with columns per period keeps them; computed reports have one column.
-Native rows that carry no account (vendor section headings) keep `accountId` absent.
+Report rules:
 
-## 11. Store records
+- Core lays out every statement, whether the amounts come from the vendor's report or from ledger lines. A connector
+  that reads a vendor's report returns amounts per account, and core builds the sections and totals from them. The
+  vendor's own headings, grouping and order never reach the host.
+- When the vendor's report states a total, the connector passes it to core, and core compares. A difference returns
+  `response_invalid`, never a wrong report.
+- The default aging buckets are the same for every connection.
+
+## 11. Records core keeps
+
+These schemas are internal to core. The host's store sees each record as an id, a version where there is one, and an
+opaque `payload` string (`architecture.md` section 3.3), so no host code can come to depend on what is inside.
 
 ```ts
 export const Credentials = z.object({
@@ -533,9 +583,17 @@ export const Credentials = z.object({
   refreshToken: z.string().min(1).optional(),
   refreshTokenExpiresAt: Instant.optional(),
   scopes: z.array(z.string()).readonly().optional(),
-  // Connector-owned values the connector needs to call the vendor (data center host, account id).
+  // Connector-owned values the connector needs for its calls. Never returned to the host.
   // The connector validates them with its own schema.
   attributes: z.record(z.string(), z.string()).readonly(),
+}).readonly();
+
+export const AdapterId = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,39}$/).brand<'AdapterId'>();
+
+export const Tenant = z.object({
+  tenantId: TenantId,
+  name: z.string().optional(),
+  attributes: z.record(z.string(), z.string()).readonly(),   // connector-owned
 }).readonly();
 
 export const GrantRecord = z.object({
@@ -544,16 +602,14 @@ export const GrantRecord = z.object({
   version: z.number().int().nonnegative(),
   status: z.enum(['active', 'reauthorization_required', 'revoked']),
   credentials: Credentials,
+  tenants: z.array(Tenant).readonly(),         // what the grant reaches, with the connector's own attributes
   refreshLease: z.object({ holder: z.string().min(1), expiresAt: Instant }).readonly().optional(),
   createdAt: Instant,
   updatedAt: Instant,
 }).readonly();
 
-export const TenantSummary = z.object({
-  tenantId: TenantId,
-  name: z.string().optional(),
-  attributes: z.record(z.string(), z.string()).readonly(),   // connector-owned, e.g. region or entity id
-}).readonly();
+// What auth.finish returns to the host: the companies it can link.
+export const TenantSummary = z.object({ tenantId: TenantId, name: z.string().optional() }).readonly();
 
 export const LimitRule = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('rate'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive(), windowMs: z.number().int().positive() }),
@@ -565,14 +621,30 @@ export const ConnectionRecord = z.object({
   connectionId: ConnectionId,
   grantId: GrantId,
   connectorId: ConnectorId,
-  tenant: TenantSummary,
+  tenant: Tenant,
+  // Set by inspection (`connector-contract.md` section 3). adapterId says which version of the vendor's API this
+  // connection uses.
+  adapterId: AdapterId,
+  capabilities: Capabilities,
+  inspectedAt: Instant,
   limitsOverride: z.array(LimitRule).readonly().optional(),
   createdAt: Instant,
 }).readonly();
 ```
 
-## 12. What is not in version 1
+## 12. How this model changes
+
+- The model describes accounting, not any system's API. A new version of a vendor's API changes a connector. It changes
+  this file only when it brings an accounting concept worth having for every system.
+- Adding an object, an optional field, an operation, a report or a capability is a minor release. `Capabilities` says
+  which connections have it.
+- Adding a value to an enum that a host reads, renaming, removing, or changing a meaning is a major release, because a
+  host may handle every value of the enum.
+
+## 13. What is not in version 1
 
 Bank transactions and bank feeds, attachments, estimates and quotes, purchase orders, sales orders, expenses and
 receipts, projects and time, employees and payroll, budgets, multiple books, consolidation across subsidiaries,
-custom fields, raw vendor payload passthrough. Each is a later design decision, made in this file before any code.
+custom fields. Each is a later design decision, made in this file before any code.
+
+Raw payloads of an accounting system are never passed through, in any version.
