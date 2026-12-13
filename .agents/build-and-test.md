@@ -94,7 +94,7 @@ Layers:
    the mock fetch and the fake clock. Examples: money conversion, cursor encoding, retry delay computation, limiter
    window math, refresh coordination with a store mock that forces conflicts, each mapper with each fixture.
 2. Contract tests in `test/contract/`: core runtime with the testkit's fake connector; each real connector with
-   `runConnectorContract` and its fixtures.
+   `runConnectorContract` and its fixtures, and `runClientSuite` (`connector-contract.md` section 10).
 3. Package tests: `npm run typecheck:package` builds the package, type checks the files in `test/consumer/` that load
    it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
    compile.

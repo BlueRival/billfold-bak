@@ -29,10 +29,10 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 
 ## M3. Testkit and fake connector
 
-- Do: mock fetch, fake clock, fixture loader, `runConnectorContract`, a fake connector (in testkit's tests) that uses
-  every part of the contract, with two adapters live at once.
-- Done when: the fake connector passes the contract suite, and a deliberately broken copy fails each of the suite's
-  checks; a connection moves from the old adapter to the new one with its stored ids working.
+- Do: mock fetch, fake clock, fixture loader, `runConnectorContract`, `runClientSuite`, and two fake connectors (in
+  testkit's tests) with different capabilities. One uses every part of the contract, with two adapters live at once.
+- Done when: both fake connectors pass both suites, and a deliberately broken copy fails each of the suites' checks; the
+  swap test passes (`connector-contract.md` section 10.2); a connection moves from the old adapter to the new one with its stored ids working.
 
 ## M4. Computed reports
 
@@ -42,7 +42,8 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 ## M5. QuickBooks Online connector
 
 - Do: everything in `connectors.md` section 1.
-- Done when: the contract suite passes with doc-sample fixtures; live tests against a sandbox company pass for every
+- Done when: the contract suite passes with doc-sample fixtures; the client suite passes against the sandbox and from its
+  recording; live tests against a sandbox company pass for every
   declared operation; the computed reports match native ones on the sandbox data (difference of zero); unsettled items
   are settled and recorded in `connectors.md`.
 - Needs first: an Intuit developer app and sandbox (owner).

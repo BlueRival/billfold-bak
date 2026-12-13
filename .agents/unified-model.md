@@ -21,6 +21,9 @@ documentation while writing `src/model/`.
 ## 2. Primitives (`model/primitives.ts`)
 
 ```ts
+// The host's own name for a configured connector. It carries no meaning for Billfold.
+export const Route = z.string().min(1).max(64).brand<'Route'>();
+// Internal to core and connectors. Never in a value a host receives.
 export const ConnectorId = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).brand<'ConnectorId'>();
 export const GrantId = z.string().min(1).max(128).brand<'GrantId'>();
 export const ConnectionId = z.string().min(1).max(256).brand<'ConnectionId'>();
@@ -402,7 +405,6 @@ export const ReportCapabilities = z.object({
 }).readonly();
 
 export const Capabilities = z.object({
-  connectorId: ConnectorId,
   contactRoles: z.enum(['combined', 'separate']),             // can one contact be customer and vendor at once
   currencies: z.enum(['home_only', 'any']),
   objects: z.partialRecord(ObjectType, ObjectCapabilities),   // check the zod 4 name for a partial record
@@ -413,8 +415,8 @@ export const Capabilities = z.object({
 What a host can rely on:
 
 - `conn.capabilities()` describes this one connection: what the accounting system, the customer's plan and the granted
-  access allow together. `billfold.connectors()` describes each registered connector at its best, before any company
-  is linked.
+  access allow together. `billfold.routes()` gives the capabilities of each configured route at their best, before any
+  company is linked.
 - Everything a host may need to know beforehand is a value in `Capabilities`. There are no free-text notes, and no
   behavior that a host can only learn from a connector's documentation. A difference between systems that
   `Capabilities` cannot express is a gap in this file, to be settled here first.
@@ -459,7 +461,6 @@ export const BillfoldError = z.object({
   reason: RejectionReason.optional(),        // present when code is 'rejected'
   retryable: z.boolean(),
   retryAfterMs: z.number().int().nonnegative().optional(),
-  connectorId: ConnectorId.optional(),
   connectionId: ConnectionId.optional(),
   operation: z.string().optional(),          // e.g. "invoice.create"
   issues: z.array(z.object({ path: z.string(), message: z.string() }).readonly()).readonly().optional(),
@@ -598,7 +599,8 @@ export const Tenant = z.object({
 
 export const GrantRecord = z.object({
   grantId: GrantId,
-  connectorId: ConnectorId,
+  route: Route,
+  connectorId: ConnectorId,                    // the connector that made the grant; differs from the route's after a swap
   version: z.number().int().nonnegative(),
   status: z.enum(['active', 'reauthorization_required', 'revoked']),
   credentials: Credentials,
@@ -619,8 +621,7 @@ export const LimitRule = z.discriminatedUnion('kind', [
 
 export const ConnectionRecord = z.object({
   connectionId: ConnectionId,
-  grantId: GrantId,
-  connectorId: ConnectorId,
+  grantId: GrantId,                            // the grant holds the route and the connector
   tenant: Tenant,
   // Set by inspection (`connector-contract.md` section 3). adapterId says which version of the vendor's API this
   // connection uses.

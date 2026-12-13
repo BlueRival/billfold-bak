@@ -7,7 +7,8 @@ layer.
 ## 1. Factory and connector
 
 Each connector package exports one factory. The host passes app credentials and options; the factory validates them
-with zod and throws `BillfoldUsageError` when invalid.
+with zod and throws `BillfoldUsageError` when invalid. The host's only use of the returned value is to give it to
+`createBillfold` under a route; nothing of it is reachable from the Billfold instance.
 
 ```ts
 // in @billfold/xero
@@ -54,7 +55,6 @@ What is true of the vendor whichever version of its API is used. Plain data, a z
 ```ts
 export const ConnectorManifest = z.object({
   id: ConnectorId,
-  displayName: z.string().min(1),
   tenancy: z.enum(['one_per_grant', 'many_per_grant']),
   grantTypes: z.array(z.enum(['authorization_code', 'client_credentials', 'jwt_bearer'])).readonly(),
   pkce: z.boolean(),
@@ -62,7 +62,7 @@ export const ConnectorManifest = z.object({
 }).readonly();
 ```
 
-`AdapterCapabilities` is `Capabilities` (`unified-model.md` section 8) without `connectorId` and without `operations`.
+`AdapterCapabilities` is `Capabilities` (`unified-model.md` section 8) without `operations`.
 Operations are derived from which handler methods exist (section 5), so the two can never disagree. A report that the
 connector has no handler for, and for which core has the data, is computed by core.
 
@@ -263,7 +263,7 @@ Result. Core wraps it with the connector's and the adapter's id. A cursor from a
 
 At `createBillfold`, core checks every connector and throws `BillfoldUsageError` when:
 
-- the manifest fails its schema, or two connectors share an id;
+- the manifest fails its schema;
 - two adapters of one connector share an id;
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
@@ -271,7 +271,11 @@ At `createBillfold`, core checks every connector and throws `BillfoldUsageError`
   statements; invoice or bill list for aging);
 - `optimisticConcurrency` is true for an object with no `update`.
 
-## 10. Testkit contract suite
+## 10. Testkit suites
+
+A connector ships only when it passes both suites, for every adapter.
+
+### 10.1 Connector contract suite
 
 `billfold/testkit` exports `runConnectorContract({ connector, fixtures })`. A connector's test file calls it once. It
 runs, for each adapter and each declared operation, against the mock fetch:
@@ -283,10 +287,31 @@ runs, for each adapter and each declared operation, against the mock fetch:
 5. A `401` triggers exactly one refresh and one retry.
 6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
    by at least one fixture. No fixture fills a field declared unreadable.
-7. The text of error fixtures, vendor codes and adapter ids appear nowhere in what the host is given.
+7. The connector id, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the host is given.
 8. Adapters given fixtures of the same record return the same id for it.
 9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
 
 Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json` with
 `{ source: "<vendor doc URL or 'sandbox YYYY-MM-DD'>", request?: {...}, response: { status, headers, body } }`. Every
 fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
+
+### 10.2 Client suite
+
+`billfold/testkit` exports `runClientSuite({ open })`. `open()` returns a Billfold instance and a connection id, and that is
+all the suite gets. It is one client, written only against the unified interface, and it runs unchanged against every
+connector and every adapter. It has no option that says which one it is running on, and no connector may add a case to it or
+skip one.
+
+It reads `capabilities()` and then:
+
+1. Uses everything that is listed: each operation, writable field, value, create mode and report. Each call works, and what
+   was written is what is read back.
+2. Tries what is not listed. Each call returns `unsupported` with the right paths, and no request is sent.
+3. Causes each error a client can cause (an unknown id, a stale version, invalid input) and checks the code.
+
+It runs in two ways with the same code. In `npm test`, the mock fetch replays exchanges recorded from a sandbox, kept in
+`test/fixtures/<adapter id>/client/`. In `npm run test:live`, it runs against the sandbox itself. The suite uses the same
+input on every run, so a recording stays valid until the suite or the adapter changes.
+
+The swap test runs in core with the testkit's two fake connectors: one client, one route, and the connector behind the route
+changed in the config between two runs.
