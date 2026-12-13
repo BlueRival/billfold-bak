@@ -143,5 +143,5 @@ decision; it is published with npm provenance from CI. The release tool is propo
 
 - Root `README.md`: what Billfold is, a short host example in TypeScript and in plain JavaScript, the connector list with
   a capability table generated from the adapters by a script (`npm run docs:capabilities`), and the license.
-- Each connector's `README.md`: app registration steps at the vendor, factory options, scopes, limits, known gaps.
+- Each connector's `README.md`: app registration steps at the vendor, config fields, scopes, limits, known gaps.
 - TSDoc on every public export.

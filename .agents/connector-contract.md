@@ -4,27 +4,28 @@ The only interface between core and a connector. Core imports no connector; a co
 public exports of core (`billfold` and `billfold/connector`). Everything here lives in core's `contract/`
 layer.
 
-## 1. Factory and connector
+## 1. The connector interface
 
-Each connector package exports one factory. The host passes app credentials and options; the factory validates them
-with zod and throws `BillfoldUsageError` when invalid. The host's only use of the returned value is to give it to
-`createBillfold` under a route; nothing of it is reachable from the Billfold instance.
+Every connector implements the same interface, completely. A connector package has one export, a value of type `Connector`.
+It exports no options type, no function and no type of its own, because anything else would be something a host could use
+on one system only.
 
 ```ts
-// in @billfold/xero
-export function xero(options: XeroOptions): Connector;
-export const XeroOptions = z.object({
-  clientId: z.string().min(1),
-  clientSecret: z.string().min(1),
-  timeoutMs: z.number().int().positive().optional(),
-}).readonly();
+// in @billfold/xero: the whole public surface of the package
+export const xero: Connector;
 ```
 
 ```ts
 export interface Connector {
   readonly manifest: ConnectorManifest;
+  readonly configFields: readonly ConfigField[];             // what a config for this connector must hold
+  // Checks the options and returns the connector ready for use. Pure; no I/O. Issues name the keys of configFields.
+  configure(options: Readonly<Record<string, string>>): Result<ConfiguredConnector>;
+}
+
+export interface ConfiguredConnector {
   readonly auth: ConnectorAuth;
-  readonly adapters: readonly [Adapter, ...Adapter[]];   // newest first
+  readonly adapters: readonly [Adapter, ...Adapter[]];       // newest first
   // Looks at one company and says which adapter serves it and what that company cannot use of it.
   inspect(ctx: CallContext): Promise<Result<Inspection>>;
 }
@@ -48,6 +49,12 @@ export interface Adapter {
 }
 ```
 
+- A handler that is absent is the generic way to say the vendor cannot do it. Core turns it into a missing operation in
+  `Capabilities` and an `unsupported` error. A connector never adds a method, a field or a value that the interface lacks.
+- The adapters' ids, capabilities and limits are the same for every config, so that `billfold.setup.systems()` can show
+  them before there is a config.
+- Core calls `configure` with the options that `loadConfig` returned, once per host call.
+
 ## 2. Manifest
 
 What is true of the vendor whichever version of its API is used. Plain data, a zod schema in core.
@@ -55,8 +62,8 @@ What is true of the vendor whichever version of its API is used. Plain data, a z
 ```ts
 export const ConnectorManifest = z.object({
   id: ConnectorId,
+  name: z.string().min(1),                  // shown in `billfold.setup` only
   tenancy: z.enum(['one_per_grant', 'many_per_grant']),
-  grantTypes: z.array(z.enum(['authorization_code', 'client_credentials', 'jwt_bearer'])).readonly(),
   pkce: z.boolean(),
   refreshTokenRotation: z.enum(['every_refresh', 'periodic', 'none', 'unknown']),
 }).readonly();
@@ -98,12 +105,15 @@ schedule. A connector package can serve all of them at the same time. No host se
 
 ```ts
 export interface ConnectorAuth {
-  // Build the vendor's authorize URL. Pure; no I/O.
-  authorizationUrl(input: {
+  // Start a sign-in. A vendor with a browser sign-in returns its URL. One without returns the granted credentials at once.
+  begin(ctx: AuthContext, input: {
     redirectUri: string; state: string; access: 'read' | 'read_write'; pkceChallenge?: string;
-  }): string;
+  }): Promise<Result<
+    | { readonly kind: 'redirect'; readonly url: string }
+    | { readonly kind: 'granted'; readonly credentials: Credentials; readonly tenants: readonly Tenant[] }
+  >>;
 
-  // Exchange the callback's code for credentials and list the tenants the grant reaches.
+  // Exchange the callback's code for credentials and list the tenants the grant reaches. Called only after a redirect.
   exchange(ctx: AuthContext, input: {
     redirectUri: string; callbackParams: Readonly<Record<string, string>>; pkceVerifier?: string;
   }): Promise<Result<{ credentials: Credentials; tenants: readonly Tenant[] }>>;
@@ -263,7 +273,8 @@ Result. Core wraps it with the connector's and the adapter's id. A cursor from a
 
 At `createBillfold`, core checks every connector and throws `BillfoldUsageError` when:
 
-- the manifest fails its schema;
+- the manifest or a config field fails its schema, or two connectors share an id;
+- two config fields of one connector share a key, or a `choice` field has no choices;
 - two adapters of one connector share an id;
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
@@ -273,11 +284,12 @@ At `createBillfold`, core checks every connector and throws `BillfoldUsageError`
 
 ## 10. Testkit suites
 
-A connector ships only when it passes both suites, for every adapter.
+A connector ships only when it passes both suites, for every adapter. The first is given the connector's options and
+fixtures; the second knows nothing about it.
 
 ### 10.1 Connector contract suite
 
-`billfold/testkit` exports `runConnectorContract({ connector, fixtures })`. A connector's test file calls it once. It
+`billfold/testkit` exports `runConnectorContract({ connector, options, fixtures })`. A connector's test file calls it once. It
 runs, for each adapter and each declared operation, against the mock fetch:
 
 1. A success response from fixtures maps to a value that passes the unified read schema.
@@ -287,9 +299,12 @@ runs, for each adapter and each declared operation, against the mock fetch:
 5. A `401` triggers exactly one refresh and one retry.
 6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
    by at least one fixture. No fixture fills a field declared unreadable.
-7. The connector id, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the host is given.
+7. Outside `billfold.setup`, the connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the host is given.
 8. Adapters given fixtures of the same record return the same id for it.
 9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
+10. `configure` accepts the options, and refuses them with the right key in `issues` when a required one is missing, a
+    choice is not in the list, or a key is unknown.
+11. The package exports the connector and nothing else.
 
 Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json` with
 `{ source: "<vendor doc URL or 'sandbox YYYY-MM-DD'>", request?: {...}, response: { status, headers, body } }`. Every
@@ -297,7 +312,7 @@ fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
 
 ### 10.2 Client suite
 
-`billfold/testkit` exports `runClientSuite({ open })`. `open()` returns a Billfold instance and a connection id, and that is
+`billfold/testkit` exports `runClientSuite({ open })`. `open()` returns an owner's object and a connection id, and that is
 all the suite gets. It is one client, written only against the unified interface, and it runs unchanged against every
 connector and every adapter. It has no option that says which one it is running on, and no connector may add a case to it or
 skip one.
@@ -313,5 +328,5 @@ It runs in two ways with the same code. In `npm test`, the mock fetch replays ex
 `test/fixtures/<adapter id>/client/`. In `npm run test:live`, it runs against the sandbox itself. The suite uses the same
 input on every run, so a recording stays valid until the suite or the adapter changes.
 
-The swap test runs in core with the testkit's two fake connectors: one client, one route, and the connector behind the route
-changed in the config between two runs.
+The swap test runs in core with the testkit's two fake connectors: one client, one connection, and its config changed
+to the other connector between two runs, with `reconnect` in the client's own code.

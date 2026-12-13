@@ -77,10 +77,11 @@ The scaffold (M0) is built; nothing of the library itself is. Work follows `.age
 
 - Core never contains a vendor name, endpoint, field name, status code or quirk. If core needs to know about a
   vendor behavior, the connector contract gets a generic concept for it, decided in the spec first.
-- The measure of success: for any correctly written host, the connector behind a route can be swapped in the config at any
-  time, and the host works fully with whatever the new system supports, with no change to its code. Only the config given
-  to `createBillfold` names a connector.
-- Nothing a host receives carries a connector's id or a vendor's own names, codes, messages, versions or behavior. What differs between
+- The measure of success: for any correctly written host, the config behind a connection can be swapped for one of any other
+  connector, at any time, and the host works fully with whatever the new system supports, with no change to its code.
+- Every connector implements the same `Connector` interface, completely, and its package exports nothing else
+  (`.agents/connector-contract.md` section 1).
+- Outside `billfold.setup`, nothing a host receives carries a connector's id or a vendor's own names, codes, messages, versions or behavior. What differs between
   systems is a value in `Capabilities`, in accounting terms (`.agents/architecture.md` section 3.7).
 - A connector ships only when it passes the one client suite, unchanged, for every adapter
   (`.agents/connector-contract.md` section 10.2).

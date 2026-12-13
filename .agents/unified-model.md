@@ -21,9 +21,10 @@ documentation while writing `src/model/`.
 ## 2. Primitives (`model/primitives.ts`)
 
 ```ts
-// The host's own name for a configured connector. It carries no meaning for Billfold.
-export const Route = z.string().min(1).max(64).brand<'Route'>();
-// Internal to core and connectors. Never in a value a host receives.
+// Chosen by the host. They carry no meaning for Billfold.
+export const OwnerId = z.string().min(1).max(256).brand<'OwnerId'>();
+export const ConfigId = z.string().min(1).max(256).brand<'ConfigId'>();
+// Seen by a host only in a config and in `billfold.setup`.
 export const ConnectorId = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).brand<'ConnectorId'>();
 export const GrantId = z.string().min(1).max(128).brand<'GrantId'>();
 export const ConnectionId = z.string().min(1).max(256).brand<'ConnectionId'>();
@@ -415,8 +416,8 @@ export const Capabilities = z.object({
 What a host can rely on:
 
 - `conn.capabilities()` describes this one connection: what the accounting system, the customer's plan and the granted
-  access allow together. `billfold.routes()` gives the capabilities of each configured route at their best, before any
-  company is linked.
+  access allow together. `billfold.setup.systems()` gives the capabilities of each connector at their best, before
+  any company is linked.
 - Everything a host may need to know beforehand is a value in `Capabilities`. There are no free-text notes, and no
   behavior that a host can only learn from a connector's documentation. A difference between systems that
   `Capabilities` cannot express is a gap in this file, to be settled here first.
@@ -433,6 +434,7 @@ What a host can rely on:
 export const ErrorCode = z.enum([
   'validation_failed',        // the caller's input does not match the unified schema
   'unsupported',              // outside this connection's capabilities; `issues` names each part that is
+  'config_invalid',           // the connection's config is missing, or the connector refuses it; see `issues`
   'auth_required',            // the grant must be authorized again by the user
   'permission_denied',        // authorized, but the user's role or the granted scopes do not allow it
   'plan_restricted',          // the company's plan, or the host app's access tier, does not allow it
@@ -572,7 +574,52 @@ Report rules:
   `response_invalid`, never a wrong report.
 - The default aging buckets are the same for every connection.
 
-## 11. Records core keeps
+## 11. Setup, links and records core keeps
+
+### 11.1 What a host sees
+
+```ts
+// One option of a connector, described so that a host can build one form for every connector.
+export const ConfigField = z.object({
+  key: z.string().regex(/^[a-z][A-Za-z0-9]*$/),
+  label: z.string().min(1),                                  // as the vendor's own screens call it
+  help: z.string().optional(),                               // where a person finds the value
+  kind: z.enum(['text', 'secret', 'choice']),
+  required: z.boolean(),
+  choices: z.array(z.object({ value: z.string(), label: z.string() }).readonly()).readonly().optional(),
+}).readonly();
+
+export const SystemSetup = z.object({
+  connector: ConnectorId,
+  name: z.string().min(1),                                   // "QuickBooks Online"
+  fields: z.array(ConfigField).readonly(),
+  capabilities: Capabilities,
+}).readonly();
+
+export const LimitRule = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('rate'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive(), windowMs: z.number().int().positive() }),
+  z.object({ kind: z.literal('concurrency'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive() }),
+  z.object({ kind: z.literal('daily_quota'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive() }),
+]);
+
+export const ConnectionConfig = z.object({
+  connector: ConnectorId,
+  options: z.record(z.string(), z.string()).readonly(),
+  limits: z.array(LimitRule).readonly().optional(),
+}).readonly();
+
+export const CompanyChoice = z.object({ companyId: TenantId, name: z.string().optional() }).readonly();
+
+export const ConnectionSummary = z.object({
+  connectionId: ConnectionId,
+  configId: ConfigId,
+  label: z.string().min(1),
+  status: z.enum(['active', 'reauthorization_required']),
+  createdAt: Instant,
+}).readonly();
+```
+
+### 11.2 Records core keeps
 
 These schemas are internal to core. The host's store sees each record as an id, a version where there is one, and an
 opaque `payload` string (`architecture.md` section 3.3), so no host code can come to depend on what is inside.
@@ -599,8 +646,8 @@ export const Tenant = z.object({
 
 export const GrantRecord = z.object({
   grantId: GrantId,
-  route: Route,
-  connectorId: ConnectorId,                    // the connector that made the grant; differs from the route's after a swap
+  ownerId: OwnerId,
+  connectorId: ConnectorId,                    // the connector that made the grant; differs from the config's after a swap
   version: z.number().int().nonnegative(),
   status: z.enum(['active', 'reauthorization_required', 'revoked']),
   credentials: Credentials,
@@ -610,25 +657,18 @@ export const GrantRecord = z.object({
   updatedAt: Instant,
 }).readonly();
 
-// What auth.finish returns to the host: the companies it can link.
-export const TenantSummary = z.object({ tenantId: TenantId, name: z.string().optional() }).readonly();
-
-export const LimitRule = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('rate'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive(), windowMs: z.number().int().positive() }),
-  z.object({ kind: z.literal('concurrency'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive() }),
-  z.object({ kind: z.literal('daily_quota'), scope: z.enum(['tenant', 'grant', 'app']), limit: z.number().int().positive() }),
-]);
-
 export const ConnectionRecord = z.object({
   connectionId: ConnectionId,
-  grantId: GrantId,                            // the grant holds the route and the connector
+  ownerId: OwnerId,
+  grantId: GrantId,
+  configId: ConfigId,
+  label: z.string().min(1),
   tenant: Tenant,
   // Set by inspection (`connector-contract.md` section 3). adapterId says which version of the vendor's API this
   // connection uses.
   adapterId: AdapterId,
   capabilities: Capabilities,
   inspectedAt: Instant,
-  limitsOverride: z.array(LimitRule).readonly().optional(),
   createdAt: Instant,
 }).readonly();
 ```

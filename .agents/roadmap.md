@@ -22,7 +22,7 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 ## M2. Core runtime
 
 - Do: HTTP client with classification and retries, limiter, clock, ids, logger, store interface and `MemoryStore`,
-  refresh coordination, registry with registration checks, auth flow, connection facade with input and output
+  refresh coordination, registry with registration checks, setup, config loading, owners, the link steps, connection facade with input and output
   validation, pagination, hooks.
 - Done when: the required refresh coordination cases in `build-and-test.md` pass; retries and limiter are proven on
   the fake clock; registration checks reject each invalid manifest case.

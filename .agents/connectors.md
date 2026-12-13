@@ -8,7 +8,8 @@ feature that depends on one is reported as not done.
 Each section names the connector's first adapter: the version, or set of versions, of the vendor's API it starts with
 (`connector-contract.md` section 3).
 
-Default limits below are starting values in each adapter. Hosts override per connection.
+Default limits below are starting values in each adapter. A config can replace them. Every option a connector needs is a
+`ConfigField` (`connector-contract.md` section 1).
 
 ## 1. QuickBooks Online (`quickbooks`)
 
@@ -18,7 +19,7 @@ Default limits below are starting values in each adapter. Hosts override per con
 - Auth: OAuth 2.0 authorization code. Token per company (realm). `tenancy: one_per_grant`. The realm id comes in the
   callback and is stored in `tenant.tenantId`. Refresh token rotates periodically (`periodic`): always store the one
   returned. Revoke endpoint exists.
-- Environments: sandbox and production base URLs, chosen by a factory option `environment`.
+- Environments: sandbox and production base URLs, chosen by a `choice` config field `environment`.
 - Contacts: Customer and Vendor are separate entities. `contactRoles: separate`; ids composed as `customer:<id>`,
   `vendor:<id>`.
 - Objects: Account, Customer, Vendor, Item, TaxCode/TaxRate (read), Class, Department (tracking, read), Invoice,
@@ -128,7 +129,7 @@ Default limits below are starting values in each adapter. Hosts override per con
   (tracking, read), invoice, credit memo, customer payment, vendor bill, vendor credit, vendor payment, journal entry.
 - Sync: `lastModifiedDate` via SuiteQL (`reliable` if confirmed). Deletes from the `DeletedRecord` table via SuiteQL.
 - Reports: computed. Ledger lines from SuiteQL over transaction accounting lines.
-- Limits: concurrency 2 per account by default (license dependent; hosts override).
+- Limits: concurrency 2 per account by default (license dependent; a config can replace it).
 - Unsettled: transaction status codes and their mapping; filtering on `lastModifiedDate`; SuiteQL table and column
   names for ledger lines; refresh behavior for confidential clients; idempotency support for writes.
 

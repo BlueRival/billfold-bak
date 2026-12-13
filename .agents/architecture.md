@@ -44,43 +44,54 @@ Lower layers never import higher ones.
 
 ```ts
 const billfold = createBillfold({
-  connectors: {          // the host's own route names, each with a configured connector
-    main: quickbooks({ clientId, clientSecret, environment: 'sandbox' }),
-    other: xero({ clientId, clientSecret }),
-  },
+  connectors: [quickbooks, xero, netsuite],   // installed code; holds no credentials
   store,                 // BillfoldStore, implemented by the host over its database
+  loadConfig,            // (configId, ownerId) => Promise<ConnectionConfig | undefined>, implemented by the host
   fetch,                 // optional; defaults to globalThis.fetch
   clock,                 // optional; defaults to the system clock
   limiter,               // optional; defaults to the in-memory limiter
   logger,                // optional; defaults to no-op
-  hooks,                 // optional; onGrantStatusChange, onRequest
+  hooks,                 // optional; onConnectionStatusChange, onRequest
 });
+
+// Data, owned by the host. options belong to the connector; limits replace the connector's own limit rules.
+type ConnectionConfig = { connector: string; options: Readonly<Record<string, string>>; limits?: readonly LimitRule[] };
 ```
 
-- `createBillfold` is the factory. It takes the config, checks it, assembles everything, and returns an object typed only
-  in the unified interface. It validates its options with zod and throws `BillfoldUsageError` when they are invalid.
-  That is the only place construction can throw.
-- A route is a name the host chooses for one configured connector. It is the only handle the host has on a connector, and
-  it means nothing to Billfold. Two routes can use the same connector with different options.
-- `billfold.routes()` lists each route with its capabilities at their best, before any company is linked. A host that
-  lets a person pick an accounting system takes the names and logos it shows from its own config, by route.
-- App credentials (client id, client secret, keys) are passed to each connector factory by the host. Billfold never
-  stores them and never logs them.
+- `createBillfold` validates its options with zod and checks every connector. It throws `BillfoldUsageError` when
+  something is wrong. That is the only place construction can throw.
+- A config is data. The host can add, change or remove one while the process runs. Many connections can share one config
+  (the host's own app at a vendor), and one connection can have its own (a customer's own credentials).
+- The host stores configs, secrets included, and is told to encrypt them. Core calls `loadConfig` once for each host call
+  that needs it, never keeps the result after that call, and never logs or stores it. `ownerId` lets the host refuse a
+  config that belongs to another owner.
+- `loadConfig` returning `undefined`, or a config the connector refuses, gives `config_invalid`. If it throws, the call
+  returns `unavailable` and the failure is logged.
 
-### 3.2 Grant and connection
+#### Setup
 
-Two records, because some vendors issue one token per company and others one token per user that reaches several
-companies.
+```ts
+billfold.setup.systems();                        // readonly SystemSetup[]
+billfold.setup.check({ connector, options });    // Result<ConnectionConfig>; issues name the fields that are wrong
+```
 
-- A grant is one set of credentials from one authorization: access token, refresh token, expiry times. Refresh
-  happens per grant.
-- A connection is one accounting company (tenant) reached through one grant. A host addresses all data calls by
-  connection id.
-- Xero, Zoho Books and FreshBooks issue one token per user that reaches several companies, so one grant can carry
-  several connections. QuickBooks Online, Sage Intacct and NetSuite issue one token per company: one grant, one
-  connection. The manifest declares which (`tenancy: 'many_per_grant' | 'one_per_grant'`).
-- Connection ids are chosen by the host (for example, its own customer id plus the system). Grant ids are created
-  by core.
+`SystemSetup` is `{ connector, name, fields, capabilities }` (`unified-model.md` section 11). `fields` describes the options
+in generic terms, so one form in the host serves every connector. `capabilities` shows the connector at its best, before
+any company is linked. `setup` is the config side of the interface, and the only part that names systems.
+
+### 3.2 Owners, connections and grants
+
+- An owner is one customer of the host, named by an `ownerId` the host chooses. `billfold.forOwner(ownerId)` returns an
+  object that reaches only that owner's connections. A connection id of another owner returns `not_found`.
+- A connection is one accounting company, used through one config. An owner can have any number, on any mix of systems.
+  Core creates its id. The host gives it a `label` for people to read.
+- A grant is one set of credentials from one sign-in: access token, refresh token, expiry times. Refresh happens per
+  grant. Grants are internal: the host sees them only as opaque records in its store.
+
+Grants are separate from connections because some vendors issue one token per company and others one token per user that
+reaches several companies. Xero, Zoho Books and FreshBooks do the second, so one grant can carry several connections.
+QuickBooks Online, Sage Intacct and NetSuite do the first: one grant, one connection. The manifest declares which
+(`tenancy: 'many_per_grant' | 'one_per_grant'`).
 
 ### 3.3 Store
 
@@ -95,10 +106,16 @@ interface BillfoldStore {
   getConnection(connectionId: ConnectionId): Promise<StoredConnection | undefined>;
   putConnection(record: StoredConnection): Promise<void>;
   deleteConnection(connectionId: ConnectionId): Promise<void>;
+  listGrantsByOwner(ownerId: OwnerId): Promise<readonly StoredGrant[]>;
+  listConnectionsByOwner(ownerId: OwnerId): Promise<readonly StoredConnection[]>;
   listConnectionsByGrant(grantId: GrantId): Promise<readonly StoredConnection[]>;
 }
-type StoredGrant = { readonly grantId: GrantId; readonly version: number; readonly payload: string };
-type StoredConnection = { readonly connectionId: ConnectionId; readonly grantId: GrantId; readonly payload: string };
+type StoredGrant = {
+  readonly grantId: GrantId; readonly ownerId: OwnerId; readonly version: number; readonly payload: string;
+};
+type StoredConnection = {
+  readonly connectionId: ConnectionId; readonly ownerId: OwnerId; readonly grantId: GrantId; readonly payload: string;
+};
 ```
 
 - `payload` is text that only core reads. It holds the `GrantRecord` or `ConnectionRecord` of `unified-model.md` section
@@ -127,7 +144,7 @@ Algorithm, per call that needs an access token:
 5. Call the connector's `refresh`.
 6. On success, write the new credentials and clear the lease at version + 2, expecting version + 1.
 7. On a definitive failure (the vendor says the grant is invalid), write status `reauthorization_required`, clear
-   the lease, fire `onGrantStatusChange`, and return error `auth_required`.
+   the lease, fire `onConnectionStatusChange` for each connection of the grant, and return error `auth_required`.
 8. On a transient failure, clear the lease and return a retryable error.
 
 Invariants, enforced when options are validated:
@@ -136,31 +153,52 @@ Invariants, enforced when options are validated:
   holder never loses its lease mid-refresh.
 - The lease holder id is unique per process and per call (random id from the injected id source).
 
-### 3.5 Auth flow (host view)
+### 3.5 Linking a company (host view)
 
 ```ts
-const start = await billfold.auth.start({ route, redirectUri, state, access: 'read_write' });
-// start.value: { authorizationUrl, session }. session is opaque text, and holds the route. The host keeps it and state for this user.
-const done = await billfold.auth.finish({ redirectUri, callbackParams, session });
-// done.value: { grantId, tenants: readonly TenantSummary[] }. Core has stored the grant.
-await billfold.connections.create({ connectionId, grantId, tenantId: done.value.tenants[0].tenantId });
-await billfold.connections.inspect(connectionId);  // looks again at what this company can do; returns Capabilities
-await billfold.connections.remove(connectionId);   // removes the connection; revokes the grant when it was the last
+const books = billfold.forOwner(ownerId);
+
+let step = await books.connect({ configId, label, access: 'read_write', redirectUri, state });
+step = await books.continue({ session, callbackParams });   // the user came back from sign-in
+step = await books.continue({ session, companyId });        // the user chose a company
+
+await books.reconnect(connectionId, { redirectUri, state });             // sign in again
+await books.reconnect(connectionId, { configId, redirectUri, state });   // move the connection to another config
+await books.connections.list();                  // readonly ConnectionSummary[]
+await books.connections.inspect(connectionId);   // looks again at what this company can do; Result<Capabilities>
+await books.connections.remove(connectionId);    // removes it; revokes the grant when it was the last one on it
 ```
 
+`connect`, `continue` and `reconnect` return `Result<LinkStep>`:
+
+```ts
+type LinkStep =
+  | { readonly next: 'redirect'; readonly url: string; readonly session: string }
+  | { readonly next: 'choose_company'; readonly companies: readonly CompanyChoice[]; readonly session: string }
+  | { readonly next: 'connected'; readonly connectionId: ConnectionId; readonly companyChanged: boolean };
+```
+
+- The host does what `next` says until it is `connected`. Any step can be missing: a system without a browser sign-in never
+  returns `redirect`, and a sign-in that reaches one company never returns `choose_company`.
+- `session` is opaque text. The host keeps it on its server with the signed-in user's session. It is valid for one hour and
+  only for the owner it was made for; otherwise `continue` returns `validation_failed`.
+- After `connected`, the host can call `continue` again with the last `choose_company` session and another company. That
+  makes another connection on the same sign-in.
 - `state` is created and checked by the host. Core passes it through and never decides CSRF policy.
-- `access` is `read` or `read_write`. The connector asks the vendor for the matching scopes, and `capabilities()` leaves
-  out what the access does not allow.
-- Supported grant types are declared in the connector manifest. Version 1 implements authorization code (with PKCE
-  where the vendor supports it). Client credentials (Sage Intacct) and JWT bearer (NetSuite machine to machine)
-  come later (roadmap).
+- `access` is `read` or `read_write`. The connector asks the vendor for the matching permissions, and `capabilities()`
+  leaves out what the access does not allow.
+- `reconnect` picks the same company by itself when the new sign-in reaches it, and otherwise returns `choose_company`.
+  `companyChanged` is true when the connection now points at another company. It is always false after `connect`.
+- A sign-in that reaches no company returns `not_found`.
+- A sign-in the user gives up halfway can leave a grant with no connection. `connect` first revokes and deletes the owner's
+  grants that have no connection and are more than a day old.
 
 ### 3.6 Connection facade (host view)
 
 ```ts
-const conn = billfold.connection(connectionId);
+const conn = billfold.forOwner(ownerId).connection(connectionId);
 const page = await conn.invoices.list({ modifiedSince, pageSize: 100 });
-for await (const invoice of conn.invoices.all({ modifiedSince })) { /* ... */ }
+for await (const invoice of conn.invoices.all({ modifiedSince })) { /* invoice is a Result<Invoice> */ }
 const created = await conn.invoices.create(newInvoice);
 const caps = await conn.capabilities();
 const pl = await conn.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-30', basis: 'accrual' });
@@ -169,6 +207,7 @@ const pl = await conn.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-3
 - Every object type has the same operation set: `list`, `all` (async iterator over every page), `get`, `create`,
   `update`, `void`, `delete`, `listDeleted`. `capabilities()` says beforehand what this
   connection can do, down to the field, and anything outside it returns `unsupported` (`unified-model.md` section 8).
+- `all` yields a `Result` for each record. An error is the last thing it yields.
 - Every call validates its input with the unified write schema before anything goes out, so plain JavaScript callers
   get the same protection as TypeScript callers. Invalid input returns `validation_failed` with paths.
 - Every value a connector returns is validated against the unified read schema before the host sees it. A failure
@@ -177,23 +216,21 @@ const pl = await conn.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-3
 
 ### 3.7 The host never knows which connector it has
 
-The measure of success: for any correctly written host, the connector behind a route can be swapped in the config at any
-time, and the host works fully with whatever part of the interface the new system supports, with no change to its code.
+The measure of success: for any correctly written host, the config behind a connection can be swapped for one of any other
+connector, at any time, and the host works fully with whatever part of the interface the new system supports, with no
+change to its code.
 
-- Only the config given to `createBillfold` names a connector. Its options may be unique to that connector.
-- Nothing the instance returns says which connector or which options are behind a route: not a record, an error, a hook,
-  `Capabilities` or `routes()`. Ids are opaque. A test proves it per connector (`connector-contract.md` section 10).
+- Only a config names a connector. Its options may be unique to that connector.
+- Outside `billfold.setup`, nothing a host receives says which connector it has: not a record, an error, a hook, a link
+  step or `Capabilities`. Ids are opaque. A test proves it per connector (`connector-contract.md` section 10).
 - What a system cannot do is a value in `Capabilities` and an `unsupported` error, in accounting terms.
 - A host that needs to know which connector it has, in order to work, has found a defect in Billfold.
 
 A swap changes no code, but a customer's books in the new system are another company, with their own sign-in and their own
-ids. When the connector of a route is not the one that made a grant, every call on that grant's connections returns
-`auth_required`, and nothing is sent. The host does what it does for any `auth_required`: it sends the user through sign-in
-and calls `connections.create`, which may reuse the connection id. `create` on an existing connection id with another
-company replaces the link and returns `companyChanged: true`. The host then drops the record ids it stored for that
-connection and reads them again.
-
-Versions of a vendor's API are inside the connector (`connector-contract.md` section 3).
+ids. When the config of a connection names another connector than the one that made its grant, every call on it returns
+`auth_required`, and nothing is sent. The host does what it does for any `auth_required`: it calls `reconnect` and follows
+the steps. When the last step says `companyChanged: true`, the host drops the record ids it stored for that connection and
+reads the records again.
 
 ## 4. HTTP, retries, limits
 
@@ -222,12 +259,11 @@ Versions of a vendor's API are inside the connector (`connector-contract.md` sec
   windowMs }` or `{ scope, kind: 'concurrency', limit }`. Daily quotas are declared for documentation and are not
   enforced by waiting; the vendor's quota response maps to `quota_exhausted`.
 - The default limiter is in memory: a sliding window per rate rule and a semaphore per concurrency rule, keyed by
-  route, scope and scope id.
+  connector, scope and scope id. The id of an `app` scope is the config id.
 - The limiter is an interface. A host running many processes can supply a shared one (for example backed by its
   database or cache).
-- The host can override a connection's limits (`limitsOverride` on the connection record), because some vendors'
-  limits depend on the customer's plan (Sage Intacct tiers, NetSuite licenses). It is config: the host passes values it was given and never works them out
-  from the system.
+- A config can carry its own limit rules, because some vendors' limits depend on the customer's plan (Sage Intacct tiers,
+  NetSuite licenses). The host passes values it was given and never works them out from the system.
 - A request waiting for the limiter respects its abort signal and its timeout.
 
 ### 4.4 Clock, ids, randomness
@@ -286,7 +322,7 @@ type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false
 
 `BillfoldError` and its codes are in `unified-model.md` section 9. Throws are reserved for:
 
-- `BillfoldUsageError`: the caller broke a rule the types state (a route that is not in the config, invalid
+- `BillfoldUsageError`: the caller broke a rule the types state (invalid
   options to `createBillfold`).
 - Bugs. Core catches nothing it cannot classify.
 
@@ -294,12 +330,12 @@ type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false
 
 - Logger: `debug`, `info`, `warn`, `error`, each `(event: string, fields: Readonly<Record<string, string | number |
   boolean>>)`. Events are stable snake_case names (for example `grant_refresh_failed`).
-- `onRequest({ route, connectionId, operation, outcome, attempt, durationMs })` for metrics. `outcome` is `ok` or
+- `onRequest({ ownerId, configId, connectionId, operation, outcome, attempt, durationMs })` for metrics. `outcome` is `ok` or
   an error code.
 - The log is the one place for a vendor's own facts, for a person who has to find a fault: the HTTP status, the vendor's
   error code, the connector id and the adapter id, at `debug`. The vendor's message text is not logged, since it can repeat customer data.
   Nothing in the log is part of the interface, and the docs say not to build on it.
-- `onGrantStatusChange({ grantId, route, from, to })` so the host can ask its user to reconnect.
+- `onConnectionStatusChange({ ownerId, connectionId, from, to })` so the host can ask its user to reconnect.
 - Hooks are awaited with a timeout and their failures are logged, never propagated into the data call.
 
 ## 9. Webhooks (later milestone)
