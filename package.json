@@ -1,7 +1,7 @@
 {
   "name": "billfold",
   "version": "0.0.1",
-  "description": "One TypeScript interface for many online accounting systems. Early placeholder: types only, no working code yet.",
+  "description": "One TypeScript interface for many online accounting systems. Test release: no connectors yet.",
   "keywords": [
     "accounting",
     "bookkeeping",
@@ -21,20 +21,51 @@
   "bugs": {
     "url": "https://github.com/BlueRival/billfold/issues"
   },
-  "type": "commonjs",
-  "main": "./src/index.js",
-  "types": "./src/index.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
-      "default": "./src/index.js"
-    }
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
-    "src"
+    "dist"
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "fast-check": "4.11.0",
+    "husky": "9.1.7",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "build": "node bin/build.mts",
+    "format": "prettier --write .",
+    "lint": "npm run build && oxlint && node lint/suppressions.mts && node lint/ascii.mts",
+    "typecheck": "tsc -p tsconfig.json",
+    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts && node test/consumer/load.mjs",
+    "test": "vitest run --coverage",
+    "metrics": "node bin/metrics.mts",
+    "prepack": "npm run build",
+    "prepare": "husky"
   }
 }

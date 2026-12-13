@@ -2,8 +2,8 @@
 
 One TypeScript interface for many online accounting systems.
 
-**Status: early placeholder.** This version contains draft types only. It does not connect to any accounting system
-yet, and any type may change before 1.0.0. Do not build on it yet.
+**Status: test release.** This version does not connect to any accounting system yet, and anything in it may change
+before 1.0.0. Do not build on it yet.
 
 ## What it will do
 
@@ -19,16 +19,18 @@ affiliated with or endorsed by any of these vendors.
 npm install billfold
 ```
 
+Node.js 22.18.0 or newer. Works with `import` and with `require`.
+
 ## Example
 
-This version has types to look at, and nothing to run:
+What exists so far is the first type of the model, a calendar date that has been checked:
 
 ```ts
-import type { Account, Page, Result } from 'billfold';
+import { LocalDate } from 'billfold';
 
-function accountNames(result: Result<Page<Account>>): readonly string[] {
-  return result.ok ? result.value.items.map((account) => account.name) : [];
-}
+const dueDate: LocalDate = LocalDate.parse('2026-12-13');
+
+LocalDate.safeParse('2026-02-30').success; // false: not a real date
 ```
 
 ## Links

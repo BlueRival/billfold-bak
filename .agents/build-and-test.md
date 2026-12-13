@@ -122,8 +122,10 @@ Coverage: the threshold in `vitest.config.mts` is 100 percent of lines, branches
 ## 7. Metrics
 
 `metrics.json` at the root holds: line and branch coverage, test count, test run time, lint warning count
-(target zero), packed size (`npm pack --dry-run`). `npm run metrics` measures and fails when any metric is worse than
-recorded. Improving a metric updates the file in the same commit.
+(target zero), unpacked package size (`npm pack --dry-run`; the compressed size differs between machines).
+`npm run metrics` measures and fails when any metric is worse than recorded, except the run time of the tests: that
+depends on the machine, so it is reported and does not fail. `npm run metrics -- --update` moves the bar of each metric
+that is better, in the same commit.
 
 ## 8. CI
 
@@ -140,6 +142,6 @@ decision; it is published with npm provenance from CI. The release tool is propo
 ## 10. Documentation
 
 - Root `README.md`: what Billfold is, a short host example in TypeScript and in plain JavaScript, the connector list with
-  a capability table generated from the manifests by a script (`npm run docs:capabilities`), and the license.
+  a capability table generated from the adapters by a script (`npm run docs:capabilities`), and the license.
 - Each connector's `README.md`: app registration steps at the vendor, factory options, scopes, limits, known gaps.
 - TSDoc on every public export.
