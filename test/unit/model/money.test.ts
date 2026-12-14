@@ -1,7 +1,7 @@
 import { assert, constantFrom, maxSafeInteger, property } from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { fromMinor, toMinor } from '../../../src/model/money';
-import { CurrencyCode, Decimal } from '../../../src/model/primitives';
+import { CurrencyCode } from '../../../src/model/primitives';
 
 const currency = (code: string): CurrencyCode => CurrencyCode.parse(code);
 
@@ -18,8 +18,11 @@ describe('toMinor', () => {
     ['12.3400', 'USD', 1234],
     ['1200.00', 'JPY', 1200],
     ['90071992547409.91', 'USD', 9007199254740991],
+    // Retired currencies, which old documents still have.
+    ['12.34', 'HRK', 1234],
+    ['1200', 'BYR', 1200],
   ])('turns %s %s into %d', (text, code, minor) => {
-    expect(toMinor(Decimal.parse(text), currency(code))).toEqual({
+    expect(toMinor(text, currency(code))).toEqual({
       ok: true,
       value: minor,
     });
@@ -32,22 +35,24 @@ describe('toMinor', () => {
   });
 
   it('gives zero, not minus zero', () => {
-    const zero = toMinor(Decimal.parse('-0.00'), currency('USD'));
+    const zero = toMinor('-0.00', currency('USD'));
     expect(zero).toStrictEqual({ ok: true, value: 0 });
   });
 
   it.each([
-    ['more digits than the currency has', 12.345, 'USD'],
-    ['a fraction of a currency that has none', 0.5, 'JPY'],
-    ['a number written with an exponent', 1e-7, 'USD'],
-    ['a value that is not a number', NaN, 'USD'],
-    ['an amount too large to be exact', 90071992547409920, 'USD'],
-    ['a currency that is not in the list', 1, 'ZZZ'],
-    ['a code that has no minor unit', 1, 'XAU'],
-  ])('refuses %s', (_what, value, code) => {
+    ['more digits than the currency has', 12.345, 'USD', 'value'],
+    ['a fraction of a currency that has none', 0.5, 'JPY', 'value'],
+    ['a number written with an exponent', 1e-7, 'USD', 'value'],
+    ['a value that is not a number', NaN, 'USD', 'value'],
+    ['text that is not a number', 'twelve', 'USD', 'value'],
+    ['an amount with a thousands separator', '1,234.00', 'USD', 'value'],
+    ['an amount too large to be exact', 90071992547409920, 'USD', 'value'],
+    ['a currency that is not in the list', 1, 'ZZZ', 'currency'],
+    ['a code that has no minor unit', 1, 'XAU', 'currency'],
+  ])('refuses %s', (_what, value, code, path) => {
     expect(toMinor(value, currency(code))).toMatchObject({
       ok: false,
-      error: { code: 'response_invalid' },
+      error: { code: 'validation_failed', issues: [{ path }] },
     });
   });
 });
@@ -65,12 +70,12 @@ describe('fromMinor', () => {
   });
 
   it.each([
-    ['a currency that is not in the list', 1, 'ZZZ'],
-    ['an amount that is not whole', 0.5, 'USD'],
-  ])('refuses %s', (_what, minor, code) => {
+    ['a currency that is not in the list', 1, 'ZZZ', 'currency'],
+    ['an amount that is not whole', 0.5, 'USD', 'amount'],
+  ])('refuses %s', (_what, minor, code, path) => {
     expect(fromMinor(minor, currency(code))).toMatchObject({
       ok: false,
-      error: { code: 'validation_failed' },
+      error: { code: 'validation_failed', issues: [{ path }] },
     });
   });
 

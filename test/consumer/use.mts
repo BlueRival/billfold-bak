@@ -1,6 +1,12 @@
 // A user's file that loads billfold with import. It is type checked, never run.
 
-import { CurrencyCode, InvoiceCreate, LocalDate } from 'billfold';
+import {
+  CurrencyCode,
+  InvoiceCreate,
+  LocalDate,
+  fromMinor,
+  toMinor,
+} from 'billfold';
 import type { BillfoldError, Invoice, Page, Report, Result } from 'billfold';
 
 // The text and the numbers of a record are plain strings and numbers to a reader.
@@ -35,3 +41,11 @@ export const netIncome = (report: Report): readonly number[] =>
   report.kind === 'profit_and_loss' ? report.netIncome : [];
 
 console.error(InvoiceCreate.safeParse({}).success);
+
+// An amount is shown from a record, and read from what a person typed.
+export const show = (invoice: Invoice): string | undefined => {
+  const shown = fromMinor(invoice.total, invoice.currency);
+  return shown.ok ? shown.value : undefined;
+};
+
+export const read = (typed: string): Result<number> => toMinor(typed, currency);

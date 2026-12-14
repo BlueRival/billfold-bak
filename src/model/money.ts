@@ -28,48 +28,68 @@ const CURRENCIES = [
   { digits: 4, codes: 'CLF UYW' },
 ] as const;
 
+// Currencies that ISO 4217 no longer has. Old documents still have them.
+// Source: every currency with a minor unit that was on a list one published from 2013 on and is
+// off it now. The digits are from those lists, as kept by https://web.archive.org for
+// www.currency-iso.org/dam/downloads/ (dl_iso_table_a1.xml, table_a1.xml, lists/list_one.xml)
+// and for the address above. Taken 2026-12-13.
+const RETIRED = [
+  { digits: 0, codes: 'BYR' },
+  { digits: 2, codes: 'ANG BGN CUC HRK LTL LVL MRO SLL STD USS VEF ZWL' },
+] as const;
+
 const DIGITS: ReadonlyMap<string, number> = new Map(
-  CURRENCIES.flatMap(({ digits, codes }) =>
+  [...CURRENCIES, ...RETIRED].flatMap(({ digits, codes }) =>
     codes.split(/\s+/).map((code): [string, number] => [code, digits]),
   ),
 );
 
+const refuse = (path: string, message: string): Result<never> =>
+  err(createError('validation_failed', { issues: [{ path, message }] }));
+
+const refuseCurrency = (): Result<never> =>
+  refuse('currency', 'This is not a currency that has amounts.');
+
 /**
- * Turns an amount as an accounting system writes it into minor units. Nothing is rounded:
- * an amount with more digits than the currency has is refused, and so is a currency that is
- * not in ISO 4217. Zeros at the end of the fraction do not count as digits.
+ * Turns a decimal number, such as `12.34`, into minor units. Nothing is rounded: an amount with
+ * more digits than the currency has is refused. Zeros at the end of the fraction do not count
+ * as digits. Text has a point before the fraction and no other separator.
  */
 export function toMinor(
-  value: Decimal | number,
+  value: string | number,
   currency: CurrencyCode,
 ): Result<MinorAmount> {
-  const refused = err(createError('response_invalid'));
   const digits = DIGITS.get(currency);
+  if (digits === undefined) {
+    return refuseCurrency();
+  }
   const text = Decimal.safeParse(String(value));
-  if (digits === undefined || !text.success) {
-    return refused;
+  if (!text.success) {
+    return refuse('value', 'This is not a decimal number, such as 12.34.');
   }
   const [whole = '', decimals = ''] = text.data.split('.');
   const fraction = decimals.replace(/0+$/, '');
   if (fraction.length > digits) {
-    return refused;
+    return refuse('value', 'This has more digits than the currency has.');
   }
   const minor = Number(whole + fraction.padEnd(digits, '0'));
   // Adding 0 turns minus zero into zero.
-  return Number.isSafeInteger(minor) ? ok(minor + 0) : refused;
+  return Number.isSafeInteger(minor)
+    ? ok(minor + 0)
+    : refuse('value', 'This is too large to be exact.');
 }
 
-/**
- * Writes minor units as a decimal number with all the digits of the currency. An amount that
- * is not a whole number is refused, and so is a currency that is not in ISO 4217.
- */
+/** Writes minor units as a decimal number with all the digits of the currency. */
 export function fromMinor(
   amount: MinorAmount,
   currency: CurrencyCode,
 ): Result<Decimal> {
   const digits = DIGITS.get(currency);
-  if (digits === undefined || !MinorAmount.safeParse(amount).success) {
-    return err(createError('validation_failed'));
+  if (digits === undefined) {
+    return refuseCurrency();
+  }
+  if (!MinorAmount.safeParse(amount).success) {
+    return refuse('amount', 'This is not a whole number of minor units.');
   }
   const figures = String(Math.abs(amount)).padStart(digits + 1, '0');
   const point = figures.length - digits;

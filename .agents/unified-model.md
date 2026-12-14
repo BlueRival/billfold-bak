@@ -49,11 +49,16 @@ export const RecordStatus = z.enum(['active', 'archived']);
 
 - A table of ISO 4217 minor-unit exponents, generated from the ISO 4217 list. The file names its source and the
   date it was taken.
-- `toMinor(value: Decimal | number, currency: CurrencyCode): Result<number>`. Converts by decimal string
+- A second table holds the currencies that ISO 4217 retired since 2013, because old documents still have them. Their
+  digits are from the ISO 4217 lists of the years when they were current.
+- `toMinor(value: string | number, currency: CurrencyCode): Result<MinorAmount>`. Converts by decimal string
   arithmetic, never by multiplying floats. A number is first turned into its shortest round-trip string
-  (`String(n)`). More fraction digits than the currency allows is an error (`response_invalid` when the value
-  came from a vendor); Billfold never rounds money silently. An unknown currency is an error.
-- `fromMinor(amount: number, currency: CurrencyCode): Decimal` for writing to vendors.
+  (`String(n)`). More fraction digits than the currency allows is an error; Billfold never rounds money silently. An
+  unknown currency is an error.
+- `fromMinor(amount: MinorAmount, currency: CurrencyCode): Result<Decimal>`.
+- `billfold` exports both, for hosts that show amounts or take them from a person. Their error is
+  `validation_failed`, and `issues` names the argument that is wrong. Where the value came from an accounting system,
+  the code that reads the response turns the error into `response_invalid`.
 - If a real vendor fixture ever shows a total with more digits than its currency allows, that is a design question
   for the owner, not a rounding rule to invent.
 

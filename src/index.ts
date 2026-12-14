@@ -5,6 +5,7 @@ export * from './model/documents';
 export { BillfoldError, ErrorCode, RejectionReason } from './model/errors';
 export * from './model/items';
 export * from './model/journals';
+export { fromMinor, toMinor } from './model/money';
 export {
   Capabilities,
   DeletedRecord,
