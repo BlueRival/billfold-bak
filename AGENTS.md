@@ -120,7 +120,7 @@ The scaffold (M0) and the unified model (M1, `src/model/`) are built. No connect
 
 ### Generic, public, safe
 
-- The project's home page is `https://bluerival.com/billfold`, and the publisher named in LICENSE and package
+- The project's home page is `https://bluerival.com/oss/billfold`, and the publisher named in LICENSE and package
   metadata is the only company named anywhere in the repo.
 - This repo is public. Apart from the publisher, nothing in it names a company, a customer, an account id, a host,
   or a business decision. Examples use invented names.

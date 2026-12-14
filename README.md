@@ -35,7 +35,7 @@ LocalDate.safeParse('2026-02-30').success; // false: not a real date
 
 ## Links
 
-- Home page: https://bluerival.com/billfold
+- Home page: https://bluerival.com/oss/billfold
 - Source: https://github.com/BlueRival/billfold
 - Issues: https://github.com/BlueRival/billfold/issues
 
