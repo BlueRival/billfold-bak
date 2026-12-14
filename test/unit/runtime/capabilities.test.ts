@@ -95,17 +95,17 @@ describe('what a connection may do', () => {
     const found = {
       ...can,
       objects: {
- account: { ...TABLE, operations: ['list', 'create'] },
- invoice: { ...TABLE, operations: ['get'] },
- },
+        account: { ...TABLE, operations: ['list', 'create'] },
+        invoice: { ...TABLE, operations: ['get'] },
+      },
     } as const;
     const { objects } = allowedOf(found, {
       adapter: adapter(),
       access: 'read_write',
     });
     expect(objects).toEqual({
- account: { ...TABLE, operations: ['list'] },
- invoice: { ...TABLE, operations: ['get'] },
- });
+      account: { ...TABLE, operations: ['list'] },
+      invoice: { ...TABLE, operations: ['get'] },
+    });
   });
 });
