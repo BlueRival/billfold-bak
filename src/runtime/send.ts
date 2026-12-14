@@ -6,6 +6,7 @@ import type {
   HttpResponse,
 } from '../contract/http';
 import type { Limit, Limiter } from '../contract/limiter';
+import { startDeadline } from './deadline';
 
 const TIMEOUT_MS = 30_000;
 
@@ -111,24 +112,16 @@ export async function sendOnce(
   // Made out here, so that a mistake in the request is not taken for a network failure.
   const url = toUrl(request);
   const init = toInit(request, token);
-  const done = new AbortController();
-  const late = new AbortController();
-  const expire = async (): Promise<void> => {
-    await line.clock.sleep(request.timeoutMs ?? TIMEOUT_MS, done.signal);
-    if (!done.signal.aborted) {
-      late.abort();
-    }
-  };
-  void expire();
-  const signal = AbortSignal.any([line.signal, late.signal]);
+  const deadline = startDeadline(line.clock, request.timeoutMs ?? TIMEOUT_MS);
+  const signal = AbortSignal.any([line.signal, deadline.signal]);
   try {
     return await exchange(line, url, { ...init, signal });
   } catch {
     if (line.signal.aborted) {
       return 'aborted';
     }
-    return late.signal.aborted ? 'timeout' : 'unavailable';
+    return deadline.signal.aborted ? 'timeout' : 'unavailable';
   } finally {
-    done.abort();
+    deadline.cancel();
   }
 }
