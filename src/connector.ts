@@ -15,5 +15,6 @@ export { ConnectorId } from './model/primitives';
 export { err, ok } from './model/result';
 export type { Result } from './model/result';
 export { capabilitiesOf } from './runtime/capabilities';
+export { checkConnector } from './runtime/check-connector';
 export { decodeCursor, encodeCursor } from './runtime/cursor';
 export type { CursorFields } from './runtime/cursor';

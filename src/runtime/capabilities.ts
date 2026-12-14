@@ -20,7 +20,7 @@ export const METHODS = {
 const READS: readonly Operation[] = ['list', 'get', 'list_deleted'];
 
 /** The operations that an adapter has a handler for. */
-function operationsOf(
+export function operationsOf(
   { ledger, objects }: Adapter,
   type: ObjectType,
 ): readonly Operation[] {
