@@ -41,29 +41,36 @@ async function checkOperations(subject: Subject): Promise<void> {
   }
 }
 
-/** Samples that are never written, so the records that they name do not have to exist. */
-interface Trials {
-  readonly write: Write;
-  /** Samples with every field, also those that cannot be written. */
-  readonly samples: readonly Fields[];
+/** A sample that is never written, so the records that it names do not have to exist. */
+interface Trial {
+  /** With every field, also those that cannot be written. */
+  readonly sample: Fields;
+  readonly fields: ReadonlySet<string>;
 }
 
-const trialsOf = ({ session, type }: Subject, write: Write): Trials => ({
-  write,
-  samples: SAMPLES[type].map(make => toFields(make(session.draftKit))),
-});
+interface Trials {
+  readonly write: Write;
+  /** Only the samples that have nothing that is refused for another reason. */
+  readonly trials: readonly Trial[];
+}
 
-/** The first sample that has a field and nothing that is refused for another reason. */
-const sampleWith = (
-  subject: Subject,
-  { write, samples }: Trials,
-  field: string,
-): Fields | undefined =>
-  samples.find(
-    sample =>
-      placesOf(sample).some(place => place.field === field) &&
-      refusedIn(keep(sample, subject.table, write), subject).length === 0,
-  );
+function trialsOf(subject: Subject, write: Write): Trials {
+  const { session, type, table } = subject;
+  const samples = SAMPLES[type].map(make => toFields(make(session.draftKit)));
+  const trials = samples
+    .filter(
+      sample => refusedIn(keep(sample, table, write), subject).length === 0,
+    )
+    .map(sample => ({
+      sample,
+      fields: new Set(placesOf(sample).map(place => place.field)),
+    }));
+  return { write, trials };
+}
+
+/** The first sample that has a field. */
+const sampleWith = ({ trials }: Trials, field: string): Fields | undefined =>
+  trials.find(({ fields }) => fields.has(field))?.sample;
 
 /** A record that must be refused, because of one field. */
 interface Wrong {
@@ -110,7 +117,7 @@ async function checkFields(subject: Subject, trials: Trials): Promise<void> {
     field => !isOpen(field) && isOpen(parentOf(field)),
   );
   for (const field of unlisted) {
-    const sample = sampleWith(subject, trials, field);
+    const sample = sampleWith(trials, field);
     if (sample !== undefined) {
       const record = keep(sample, widen(table, field), write);
       await refuse(subject, { write, field, record });
@@ -123,7 +130,7 @@ async function checkLengths(subject: Subject, trials: Trials): Promise<void> {
   const { table } = subject;
   const { write } = trials;
   for (const [field, { maxLength }] of Object.entries({ ...table.fields })) {
-    const sample = sampleWith(subject, trials, field);
+    const sample = sampleWith(trials, field);
     if (
       maxLength !== undefined &&
       canWrite(table, field, write) &&
@@ -142,7 +149,7 @@ async function checkLengths(subject: Subject, trials: Trials): Promise<void> {
 async function checkRequired(subject: Subject, trials: Trials): Promise<void> {
   const { table } = subject;
   for (const [field, { create }] of Object.entries({ ...table.fields })) {
-    const sample = sampleWith(subject, trials, field);
+    const sample = sampleWith(trials, field);
     if (create === 'required' && sample !== undefined) {
       const record = change(keep(sample, table, 'create'), place =>
         place.field === field ? undefined : place.value,
@@ -157,7 +164,7 @@ async function checkRequired(subject: Subject, trials: Trials): Promise<void> {
 async function checkCurrency(subject: Subject, trials: Trials): Promise<void> {
   const { session, table } = subject;
   const field = 'currency';
-  const sample = sampleWith(subject, trials, field);
+  const sample = sampleWith(trials, field);
   const isHomeOnly =
     session.can.currencies === 'home_only' && canWrite(table, field, 'create');
   if (isHomeOnly && sample !== undefined) {
