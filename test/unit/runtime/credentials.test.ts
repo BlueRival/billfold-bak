@@ -165,7 +165,7 @@ describe('a refresh that fails', () => {
     );
     expect(host.saved).toBe(before);
     expect(logger.entries).toMatchObject([
-      { level: 'error', event: 'refresh_failed' },
+      { level: 'error', event: 'credentials_refresh_failed' },
     ]);
   });
 

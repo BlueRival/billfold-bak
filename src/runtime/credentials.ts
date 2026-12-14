@@ -165,7 +165,9 @@ class Keeper implements CredentialKeeper {
       const result = await unlessAborted(work, deadline.signal);
       return result ?? err(createError('timeout'));
     } catch (error) {
-      logger.error('refresh_failed', { error: format('%s', error) });
+      logger.error('credentials_refresh_failed', {
+        error: format('%s', error),
+      });
       return err(createError('internal'));
     } finally {
       deadline.cancel();
