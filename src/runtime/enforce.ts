@@ -1,18 +1,11 @@
 import type { JsonValue } from '../contract/http';
 import type { BillfoldError } from '../model/errors';
 import type { FieldCapability, ObjectCapabilities } from '../model/operations';
+import { fieldsOf, isEmptyList, join, partsOf } from './places';
+import type { Place } from './places';
 
 export type Issue = NonNullable<BillfoldError['issues']>[number];
 export type Write = 'create' | 'update';
-
-/** A value somewhere in a record. */
-interface Place {
-  readonly value: JsonValue;
-  /** Its name in the table, for example `lines.amount`. Empty for the record itself. */
-  readonly field: string;
-  /** Where it is, for example `lines.0.amount`. */
-  readonly path: string;
-}
 
 interface Table {
   readonly can: ObjectCapabilities;
@@ -22,39 +15,6 @@ interface Table {
 const NO_FIELD = 'This connection cannot write this field.';
 const NO_VALUE = 'This connection cannot write this value.';
 const NEEDED = 'This connection needs this field.';
-
-const join = (parent: string, name: string): string =>
-  parent === '' ? name : `${parent}.${name}`;
-
-const isList = (value: JsonValue): value is readonly JsonValue[] =>
-  Array.isArray(value);
-
-const isEmptyList = (value: JsonValue | undefined): boolean =>
-  value !== undefined && isList(value) && value.length === 0;
-
-/** The fields of a value that has fields. */
-function fieldsOf(
-  value: JsonValue,
-): Readonly<Record<string, JsonValue>> | undefined {
-  return value === null || typeof value !== 'object' || isList(value)
-    ? undefined
-    : value;
-}
-
-function partsOf({ value, field, path }: Place): readonly Place[] {
-  if (isList(value)) {
-    return value.map((item, index) => ({
-      value: item,
-      field,
-      path: join(path, String(index)),
-    }));
-  }
-  return Object.entries(fieldsOf(value) ?? {}).map(([name, part]) => ({
-    value: part,
-    field: join(field, name),
-    path: join(path, name),
-  }));
-}
 
 function findMissing(place: Place, { can, write }: Table): readonly Issue[] {
   const fields = fieldsOf(place.value);

@@ -1,0 +1,115 @@
+import { z } from 'zod';
+import type { JsonValue } from '../../contract/http';
+import type { ObjectCapabilities } from '../../model/operations';
+import type { Issue, Write } from '../../runtime/enforce';
+import { partsOf, placesOf } from '../../runtime/places';
+import type { Place } from '../../runtime/places';
+
+/** A record of any type. */
+export type Fields = Readonly<Record<string, JsonValue>>;
+export const Fields = z.record(z.string(), z.json()).readonly();
+
+/** A record without the fields that are undefined, at any depth. */
+export const toFields = (record: object): Fields =>
+  Fields.parse(JSON.parse(JSON.stringify(record)));
+
+/** Puts a value together again from the parts that are left of it. */
+function join(place: Place, left: ReadonlyMap<string, JsonValue>): JsonValue {
+  const parts = partsOf(place).flatMap(({ path }) => {
+    const value = left.get(path);
+    return value === undefined ? [] : [{ path, value }];
+  });
+  if (Array.isArray(place.value)) {
+    return parts.map(({ value }) => value);
+  }
+  return Object.fromEntries(
+    parts.map(({ path, value }) => [
+      path.slice(path.lastIndexOf('.') + 1),
+      value,
+    ]),
+  );
+}
+
+const hasParts = ({ value }: Place): boolean =>
+  value !== null && typeof value === 'object';
+
+/** Changes each value in a record, the innermost first. Undefined takes the value out. */
+export function change(
+  record: Fields,
+  to: (place: Place) => JsonValue | undefined,
+): Fields {
+  const left = new Map<string, JsonValue>();
+  for (const place of placesOf(record).toReversed()) {
+    const value = hasParts(place) ? join(place, left) : place.value;
+    const changed = place.field === '' ? value : to({ ...place, value });
+    if (changed !== undefined) {
+      left.set(place.path, changed);
+    }
+  }
+  return Fields.parse(left.get(''));
+}
+
+/** What a table says can be written of one type of record. */
+export type Table = Pick<ObjectCapabilities, 'fields' | 'createModes'>;
+
+export function canWrite(table: Table, field: string, write: Write): boolean {
+  const can = table.fields[field]?.[write] ?? 'unsupported';
+  return can !== 'unsupported';
+}
+
+/** The end of a text that is too long for its field. Other values stay as they are. */
+function fit({ value, field }: Place, { fields }: Table): JsonValue {
+  const most = fields[field]?.maxLength ?? Infinity;
+  return typeof value === 'string' ? value.slice(-most) : value;
+}
+
+/** Leaves out of a record what cannot be written, and shortens texts that are too long. */
+export function keep(record: Fields, table: Table, write: Write): Fields {
+  return change(record, place => {
+    const { value, field } = place;
+    if (field === 'post') {
+      return write === 'create' ? value : undefined;
+    }
+    if (canWrite(table, field, write)) {
+      return fit(place, table);
+    }
+    // A new record needs each of its lists, so one that cannot be written is empty.
+    const isNeeded = write === 'create' || field.includes('.');
+    return Array.isArray(value) && isNeeded ? [] : undefined;
+  });
+}
+
+// Two ways to write one number, such as 10 and 10.00, are the same value.
+const NUMBER = /^-?[0-9]+\.[0-9]+$/;
+const plain = (value: JsonValue | undefined): JsonValue | undefined =>
+  typeof value === 'string' && NUMBER.test(value)
+    ? value.replace(/\.?0+$/, '')
+    : value;
+
+function isSame(written: Place, read: JsonValue | undefined): boolean {
+  if (Array.isArray(written.value)) {
+    return Array.isArray(read) && read.length === written.value.length;
+  }
+  return hasParts(written)
+    ? read !== undefined
+    : plain(written.value) === plain(read);
+}
+
+const show = (value: JsonValue | undefined): string =>
+  value === undefined ? 'nothing' : JSON.stringify(value);
+
+/** Finds each value that was written and that reads back as something else. */
+export function findDifferences(
+  written: Fields,
+  read: Fields,
+  { fields }: Table,
+): readonly Issue[] {
+  const found = new Map(placesOf(read).map(({ path, value }) => [path, value]));
+  return placesOf(written)
+    .filter(({ field }) => fields[field]?.read === true)
+    .filter(place => !isSame(place, found.get(place.path)))
+    .map(({ path, value }) => ({
+      path,
+      message: `It was written as ${show(value)} and reads back as ${show(found.get(path))}.`,
+    }));
+}
