@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { JsonValue } from '../../../src/contract/http';
+import {
+  FieldCapability,
+  ObjectCapabilities,
+} from '../../../src/model/operations';
+import { findUnsupported } from '../../../src/runtime/enforce';
+
+const field = (change: Partial<FieldCapability> = {}): FieldCapability => ({
+  read: true,
+  create: 'optional',
+  update: 'optional',
+  ...change,
+});
+const NO_WRITE = field({ create: 'unsupported', update: 'unsupported' });
+
+// What a connection can do with a record that has these fields.
+const able = (
+  fields: Readonly<Record<string, FieldCapability>>,
+): ObjectCapabilities => ({
+  operations: ['create', 'update'],
+  fields,
+  createModes: ['posted'],
+  modifiedSince: 'none',
+  optimisticConcurrency: false,
+});
+
+const paths = (
+  input: JsonValue,
+  fields: Readonly<Record<string, FieldCapability>>,
+  write: 'create' | 'update' = 'create',
+): readonly string[] =>
+  findUnsupported(input, able(fields), write).map(issue => issue.path);
+
+describe('a record to write', () => {
+  it('passes when every part of it is in the table', () => {
+    const fields = {
+      memo: field({ maxLength: 4 }),
+      lines: field({ create: 'required' }),
+      'lines.amount': field(),
+    };
+    const input = { memo: 'four', post: true, lines: [{ amount: 1 }] };
+    expect(paths(input, fields)).toEqual([]);
+  });
+
+  it('may not have a field that is not in the table or cannot be written', () => {
+    const fields = { memo: NO_WRITE, lines: field(), 'lines.amount': field() };
+    const input = { memo: 'x', lines: [{ amount: 1 }, { amount: 2, tax: 3 }] };
+    expect(paths(input, fields)).toEqual(['memo', 'lines.1.tax']);
+  });
+
+  it('names a container that cannot be written, and nothing inside it', () => {
+    expect(paths({ sales: { price: '1' } }, { sales: NO_WRITE })).toEqual([
+      'sales',
+    ]);
+  });
+
+  it('is checked by the column of the table for the change', () => {
+    const fields = { memo: field({ update: 'unsupported' }) };
+    expect(paths({ memo: 'x' }, fields, 'create')).toEqual([]);
+    expect(paths({ memo: 'x' }, fields, 'update')).toEqual(['memo']);
+  });
+
+  it('may leave a list empty that cannot be written, but not clear one', () => {
+    const fields = {
+      addresses: NO_WRITE,
+      lines: field(),
+      'lines.tracking': NO_WRITE,
+    };
+    const input = { addresses: [], lines: [{ tracking: [] }] };
+    expect(paths(input, fields, 'create')).toEqual([]);
+    expect(paths(input, fields, 'update')).toEqual(['addresses']);
+  });
+
+  it('must have the fields that this connection needs', () => {
+    const fields = {
+      number: field({ create: 'required' }),
+      lines: field({ create: 'required' }),
+      'lines.accountId': field({ create: 'required' }),
+      sales: field(),
+      'sales.price': field({ create: 'required' }),
+    };
+    expect(paths({ lines: [{}] }, fields)).toEqual([
+      'number',
+      'lines.0.accountId',
+    ]);
+    expect(paths({ number: '1', lines: [] }, fields)).toEqual(['lines']);
+    expect(paths({ lines: [{}] }, fields, 'update')).toEqual([]);
+  });
+
+  it('may have only the values and the lengths of the table', () => {
+    const fields = {
+      type: field({ values: ['bank'] }),
+      isVendor: field({ values: ['false'] }),
+      kinds: field({ values: ['a', 'b'] }),
+      memo: field({ maxLength: 3 }),
+    };
+    const good = { type: 'bank', isVendor: false, kinds: ['b'], memo: 'abc' };
+    expect(paths(good, fields)).toEqual([]);
+    const bad = { type: 'x', isVendor: true, kinds: ['a', 'c'], memo: 'abcd' };
+    expect(paths(bad, fields)).toEqual(['type', 'isVendor', 'memo', 'kinds.1']);
+  });
+
+  it('is put in the books or kept as a draft only as the table says', () => {
+    expect(paths({ post: true }, {})).toEqual([]);
+    expect(paths({ post: false }, {})).toEqual(['post']);
+  });
+});
