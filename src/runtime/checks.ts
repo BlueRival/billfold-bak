@@ -1,9 +1,9 @@
 // What a connection cannot do with a call, apart from the table of fields that `enforce` reads.
 
 import type { JsonValue } from '../contract/http';
-import type { DeletedQuery } from '../contract/handlers';
 import type {
   Capabilities,
+  DeletedQuery,
   ListQuery,
   ObjectCapabilities,
   UpdateOptions,

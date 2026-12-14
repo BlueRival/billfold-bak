@@ -8,6 +8,7 @@ export * from './model/journals';
 export { fromMinorUnits, toMinorUnits } from './model/money';
 export {
   Capabilities,
+  DeletedQuery,
   DeletedRecord,
   FieldCapability,
   LedgerQuery,

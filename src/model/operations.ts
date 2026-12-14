@@ -48,6 +48,12 @@ export const ListQuery = z
   .readonly();
 export type ListQuery = z.infer<typeof ListQuery>;
 
+/** Asks for the records that were deleted since a moment. */
+export const DeletedQuery = z
+  .strictObject({ since: Instant, cursor: PageFields.cursor })
+  .readonly();
+export type DeletedQuery = z.infer<typeof DeletedQuery>;
+
 export const LedgerQuery = z
   .strictObject({
     from: LocalDate,

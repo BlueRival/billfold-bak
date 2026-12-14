@@ -70,11 +70,16 @@ export type CreateOf<K extends RecordType> = z.infer<Schemas[K]['create']>;
 /** `never` when a record of this type cannot be updated. */
 export type UpdateOf<K extends RecordType> = z.infer<Schemas[K]['update']>;
 
+/** What a host can pass to create a record: the same with plain text for ids, dates and codes. */
+export type CreateInputOf<K extends RecordType> = z.input<Schemas[K]['create']>;
+/** What a host can pass to update a record. */
+export type UpdateInputOf<K extends RecordType> = z.input<Schemas[K]['update']>;
+
 /** The schemas of one type of record. */
 export interface RecordSchemas<K extends RecordType> {
   readonly read: z.ZodType<ReadOf<K>>;
-  readonly create: z.ZodType<CreateOf<K>>;
-  readonly update: z.ZodType<UpdateOf<K>>;
+  readonly create: z.ZodType<CreateOf<K>, CreateInputOf<K>>;
+  readonly update: z.ZodType<UpdateOf<K>, UpdateInputOf<K>>;
 }
 
 /** The one table of the records. Connectors and connections get their operations from it. */

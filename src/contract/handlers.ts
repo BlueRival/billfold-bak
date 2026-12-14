@@ -2,20 +2,16 @@ import type { CompanyInfo } from '../model/company';
 import type { LedgerLine } from '../model/journals';
 import type { CreateOf, ReadOf, RecordType, UpdateOf } from '../model/objects';
 import type {
+  DeletedQuery,
   DeletedRecord,
   LedgerQuery,
   ListQuery,
   Page,
   UpdateOptions,
 } from '../model/operations';
-import type { Instant, RemoteId } from '../model/primitives';
+import type { RemoteId } from '../model/primitives';
 import type { Result } from '../model/result';
 import type { CallContext } from './context';
-
-export interface DeletedQuery {
-  readonly since: Instant;
-  readonly cursor?: string;
-}
 
 /**
  * What a connector can do with one type of record. A method that is absent says that the vendor
