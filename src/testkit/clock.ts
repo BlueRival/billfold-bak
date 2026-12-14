@@ -33,6 +33,11 @@ export class FakeClock implements Clock {
     return this.#time;
   }
 
+  /** How many sleep now. Zero at the end of a test shows that nothing was left running. */
+  get sleeping(): number {
+    return this.#sleepers.length;
+  }
+
   async sleep(ms: number, signal: AbortSignal): Promise<void> {
     if (signal.aborted) {
       return;
