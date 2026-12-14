@@ -1,0 +1,193 @@
+// Uses every operation that reads the books.
+
+import { z } from 'zod';
+import type { Page } from '../../model/operations';
+import type { Result } from '../../model/result';
+import type { Findings } from './findings';
+import { Fields, findDifferences, toFields } from './record';
+import { can, hasLedger, idOf, textIn } from './session';
+import type { Session, Subject } from './session';
+
+/** Reads every record that a call gives, up to its end or its first error. */
+async function readAll<T>(
+  findings: Findings,
+  path: string,
+  records: AsyncGenerator<Result<T>, void, undefined>,
+): Promise<readonly T[]> {
+  const found: T[] = [];
+  for await (const record of records) {
+    const value = findings.expectOk(path, record);
+    if (value !== undefined) {
+      found.push(value);
+    }
+  }
+  return found;
+}
+
+/** Every record of one type that is in use. */
+export async function listAll({
+  session,
+  type,
+  part,
+}: Subject): Promise<readonly Fields[]> {
+  return await readAll(session.findings, `${type}.list`, part.all());
+}
+
+const NAMED = /^Billfold test ([0-9]+)-/;
+
+/** The number of the next run: one more than the highest that a record is named after. */
+export function nextRun(records: readonly Fields[]): number {
+  const runs = records.map(record =>
+    Number(NAMED.exec(textIn(record, 'name'))?.[1] ?? 0),
+  );
+  // A spread of many thousands of numbers into Math.max does not fit on the stack.
+  return runs.reduce((most, run) => Math.max(most, run), 0) + 1;
+}
+
+/** Checks that a second page goes on where the first one ended. */
+async function checkPages<T extends { readonly id?: string }>(
+  findings: Findings,
+  path: string,
+  list: (query: { readonly cursor?: string }) => Promise<Result<Page<T>>>,
+): Promise<void> {
+  const first = findings.expectOk(path, await list({}));
+  if (first?.nextCursor === undefined) {
+    return;
+  }
+  const cursor = first.nextCursor;
+  const second = findings.expectOk(path, await list({ cursor }));
+  const ids = new Set(first.items.map(({ id }) => id));
+  if (second?.items.some(({ id }) => ids.has(id)) === true) {
+    findings.add(path, 'The second page has a record of the first page.');
+  }
+}
+
+async function checkModified(
+  { session, type, part, table }: Subject,
+  record: Fields,
+): Promise<void> {
+  const { findings } = session;
+  const path = `${type}.list.modifiedSince`;
+  const since = textIn(record, 'updatedAt');
+  if (since === '') {
+    findings.add(path, 'The records have no time of their last change.');
+    return;
+  }
+  const query = { modifiedSince: since };
+  const found = await readAll(findings, path, part.all(query));
+  if (!found.some(one => idOf(one) === idOf(record))) {
+    findings.add(path, 'A record that was changed at that time is missing.');
+  }
+  const isOlder = (one: Fields): boolean =>
+    Date.parse(textIn(one, 'updatedAt')) < Date.parse(since);
+  if (table.modifiedSince === 'reliable' && found.some(isOlder)) {
+    findings.add(path, 'A record that was not changed since is listed.');
+  }
+}
+
+async function checkList(subject: Subject): Promise<void> {
+  const { session, type, part, table } = subject;
+  const { findings } = session;
+  const path = `${type}.list`;
+  const found = await listAll(subject);
+  const ids = new Set(found.map(idOf));
+  if (session.known(type).some(record => !ids.has(idOf(record)))) {
+    findings.add(path, 'A record that is in the books is missing.');
+  }
+  if (found.some(({ status }) => status === 'archived')) {
+    findings.add(path, 'An archived record is listed without being asked for.');
+  }
+  await checkPages(
+    findings,
+    `${path}.cursor`,
+    async query => await part.list({ ...query, pageSize: 1 }),
+  );
+  const last = session.known(type).at(-1) ?? found.at(-1);
+  if (last !== undefined && table.modifiedSince !== 'none') {
+    await checkModified(subject, last);
+  }
+  if (last !== undefined && can(subject, 'get')) {
+    await checkGet(subject, found);
+  }
+}
+
+/** Checks that a record is the same in the list and on its own. */
+async function checkGet(
+  { session, type, part, table }: Subject,
+  found: readonly Fields[],
+): Promise<void> {
+  const { findings } = session;
+  for (const listed of found.slice(-1)) {
+    const read = findings.expectOk(`${type}.get`, await part.get(idOf(listed)));
+    if (read !== undefined) {
+      const issues = findDifferences(listed, read, table);
+      findings.addAll(`${type}.list`, issues);
+    }
+  }
+}
+
+/** Uses every operation that reads records of one type. */
+export async function checkReads(subject: Subject): Promise<void> {
+  if (can(subject, 'list')) {
+    await checkList(subject);
+  }
+}
+
+const summaryOf = (lines: readonly Fields[]): string =>
+  lines
+    .map(({ accountId, side, amount }) =>
+      JSON.stringify([accountId, side, amount]),
+    )
+    .toSorted((a, b) => a.localeCompare(b))
+    .join(' ');
+
+const PostedEntry = z.object({ date: z.string(), lines: z.array(Fields) });
+
+interface Range {
+  readonly from: string;
+  readonly to: string;
+}
+
+/** Checks that the ledger can be read for one account. */
+async function checkAccount(
+  { books, findings }: Session,
+  range: Range,
+  accountId: string,
+): Promise<void> {
+  const path = 'ledger_line.list.accountIds';
+  const query = { ...range, accountIds: [accountId] };
+  const found = await readAll(findings, path, books.ledgerLines.all(query));
+  if (found.length === 0 || found.some(one => one.accountId !== accountId)) {
+    findings.add(path, 'The lines are not those of the account.');
+  }
+}
+
+/** Checks that a journal entry is in the ledger, with the lines it was posted with. */
+async function checkEntry(session: Session, entry: Fields): Promise<void> {
+  const { books, findings } = session;
+  const path = 'ledger_line.list';
+  const { lines, date } = PostedEntry.parse(entry);
+  const range = { from: date, to: date };
+  const found = await readAll(findings, path, books.ledgerLines.all(range));
+  const own = found.filter(({ sourceId }) => sourceId === idOf(entry));
+  if (summaryOf(own.map(toFields)) !== summaryOf(lines)) {
+    findings.add(path, 'A journal entry is not in it as it was posted.');
+  }
+  await checkAccount(session, range, textIn({ ...lines[0] }, 'accountId'));
+  await checkPages(
+    findings,
+    `${path}.cursor`,
+    async query =>
+      await books.ledgerLines.list({ ...range, ...query, pageSize: 1 }),
+  );
+}
+
+/** Uses the ledger, where the connection lists it. */
+export async function checkLedger(session: Session): Promise<void> {
+  const entry = session
+    .known('journal_entry')
+    .findLast(({ status }) => status === 'posted');
+  if (hasLedger(session) && entry !== undefined) {
+    await checkEntry(session, entry);
+  }
+}

@@ -411,7 +411,14 @@ export function smallBooks(): FakeSystem {
       ],
     }),
     options: { key: 'hidden-2' },
-    company: { ...COMPANY, tenantId: 'shop', name: 'Corner Shop' },
+    company: {
+      ...COMPANY,
+      tenantId: 'shop',
+      name: 'Corner Shop',
+      // Another home currency than the other system, so foreign is not always the same.
+      homeCurrency: 'EUR',
+      countryCode: 'IE',
+    },
     hidden: ['version'],
   });
 }
