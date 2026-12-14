@@ -34,6 +34,16 @@
         "default": "./dist/index.js"
       }
     },
+    "./connector": {
+      "import": {
+        "types": "./dist/connector.d.mts",
+        "default": "./dist/connector.mjs"
+      },
+      "require": {
+        "types": "./dist/connector.d.ts",
+        "default": "./dist/connector.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

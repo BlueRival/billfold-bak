@@ -1,3 +1,9 @@
+export type { Clock } from './contract/clock';
+export type { Connector, ConnectorManifest } from './contract/connector';
+export type { OnRequest, RequestEvent } from './contract/events';
+export type { Limit, Limiter } from './contract/limiter';
+export type { LogFields, Logger } from './contract/logger';
+export type { Refresh, UpdateCredentials } from './contract/update-credentials';
 export * from './model/accounts';
 export * from './model/company';
 export * from './model/contacts';
@@ -21,6 +27,7 @@ export {
 } from './model/operations';
 export type { Page } from './model/operations';
 export * from './model/options';
+export type { RecordType } from './model/objects';
 export * from './model/payments';
 export {
   CountryCode,
@@ -38,3 +45,15 @@ export type { Result } from './model/result';
 export { Address, Side, TaxMode, TrackingRef } from './model/shared';
 export * from './model/tax';
 export * from './model/tracking';
+export { BillfoldUsageError } from './model/usage-error';
+export { connect } from './runtime/connect';
+export type { ConnectArguments } from './runtime/connect';
+export type { Connection } from './runtime/connection';
+export { createLimiter } from './runtime/limiter';
+export type { LedgerLines, Records } from './runtime/records';
+export { finishSignIn, revokeSignIn, startSignIn } from './runtime/sign-in';
+export type {
+  FinishSignInArguments,
+  RevokeSignInArguments,
+  StartSignInArguments,
+} from './runtime/sign-in';

@@ -1,5 +1,6 @@
 import type { Clock } from '../contract/clock';
 import type { Limit, Limiter } from '../contract/limiter';
+import { SYSTEM_CLOCK } from './system-clock';
 
 /** What counts against one key now. */
 interface Use {
@@ -164,4 +165,9 @@ class MemoryLimiter implements Limiter {
 /** A limiter that counts in the memory of this process. */
 export function createMemoryLimiter(clock: Clock): Limiter {
   return new MemoryLimiter(clock);
+}
+
+/** Makes a limiter for `connect`. Handles that share an account or an app share one. */
+export function createLimiter(): Limiter {
+  return createMemoryLimiter(SYSTEM_CLOCK);
 }

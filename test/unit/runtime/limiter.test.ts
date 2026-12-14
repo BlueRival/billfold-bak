@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Limit } from '../../../src/contract/limiter';
-import { createMemoryLimiter } from '../../../src/runtime/limiter';
+import {
+  createLimiter,
+  createMemoryLimiter,
+} from '../../../src/runtime/limiter';
 import { FakeClock } from '../../../src/testkit/clock';
 
 const never = new AbortController().signal;
@@ -131,5 +134,15 @@ describe('the limiter in memory', () => {
     const { log, take } = setup();
     await take('1', []);
     expect(log).toEqual(['1@0']);
+  });
+
+  it('is what a host gets to share between handles', async () => {
+    const limiter = createLimiter();
+    const limits = [concurrency(1)];
+    const release = await limiter.acquire(limits, never);
+    const stop = AbortSignal.abort();
+    await expect(limiter.acquire(limits, stop)).rejects.toThrow();
+    release();
+    expect(await limiter.acquire(limits, never)).toBeTypeOf('function');
   });
 });

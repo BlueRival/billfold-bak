@@ -4,10 +4,26 @@ import {
   CurrencyCode,
   InvoiceCreate,
   LocalDate,
+  connect,
+  createLimiter,
   fromMinorUnits,
+  startSignIn,
   toMinorUnits,
 } from 'billfold';
-import type { BillfoldError, Invoice, Page, Report, Result } from 'billfold';
+import type {
+  BillfoldError,
+  Connection,
+  Connector,
+  Invoice,
+  Limiter,
+  Options,
+  Page,
+  Report,
+  Result,
+  SavedCredentials,
+} from 'billfold';
+import { ConnectorManifest, encodeCursor } from 'billfold/connector';
+import type { Classifier } from 'billfold/connector';
 
 // The text and the numbers of a record are plain strings and numbers to a reader.
 const date: LocalDate = LocalDate.parse('2026-12-13');
@@ -50,3 +66,67 @@ export const show = (invoice: Invoice): string | undefined => {
 
 export const read = (typed: string): Result<number> =>
   toMinorUnits(typed, currency);
+
+// A host signs a user in, saves what it gets, and opens a handle to one company.
+const limiter: Limiter = createLimiter();
+
+export const signIn = async (
+  connector: Connector,
+  options: Options,
+): Promise<string | undefined> => {
+  const started = await startSignIn({
+    connector,
+    options,
+    access: 'read_write',
+    redirectUri: 'https://app.test/callback',
+    state: 'state',
+  });
+  return started.ok ? started.value.url : undefined;
+};
+
+export const open = async (
+  connector: Connector,
+  options: Options,
+  credentials: SavedCredentials,
+): Promise<Result<Connection>> =>
+  await connect({
+    connector,
+    options,
+    credentials,
+    companyId: 'acme',
+    updateCredentials: async refresh => await refresh(credentials),
+    limiter,
+  });
+
+// The text and the numbers of a new record are plain too.
+export const bill = async (books: Connection): Promise<string | undefined> => {
+  const made = await books.bills.create({
+    contactId: 'c1',
+    issueDate: '2026-12-13',
+    currency: 'USD',
+    taxMode: 'none',
+    lines: [{ amount: 1250, tracking: [] }],
+    post: true,
+  });
+  return made.ok ? made.value.id : made.error.code;
+};
+
+export const total = async (books: Connection): Promise<number> => {
+  let sum = 0;
+  for await (const invoice of books.invoices.all({ pageSize: 100 })) {
+    sum += invoice.ok ? invoice.value.total : 0;
+  }
+  return sum;
+};
+
+// A connector is written against the connector entry.
+export const manifest = ConnectorManifest.parse({
+  id: 'books',
+  name: 'Books',
+  pkce: true,
+});
+
+export const classify: Classifier = ({ status }) =>
+  status === 200 ? { kind: 'ok' } : { kind: 'error', code: 'unavailable' };
+
+export const nextPage = (page: number): string => encodeCursor({ v: 1, page });
