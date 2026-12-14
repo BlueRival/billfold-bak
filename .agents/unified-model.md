@@ -51,11 +51,11 @@ export const RecordStatus = z.enum(['active', 'archived']);
   date it was taken.
 - A second table holds the currencies that ISO 4217 retired since 2013, because old documents still have them. Their
   digits are from the ISO 4217 lists of the years when they were current.
-- `toMinor(value: string | number, currency: CurrencyCode): Result<MinorAmount>`. Converts by decimal string
+- `toMinorUnits(value: string | number, currency: CurrencyCode): Result<MinorAmount>`. Converts by decimal string
   arithmetic, never by multiplying floats. A number is first turned into its shortest round-trip string
   (`String(n)`). More fraction digits than the currency allows is an error; Billfold never rounds money silently. An
   unknown currency is an error.
-- `fromMinor(amount: MinorAmount, currency: CurrencyCode): Result<Decimal>`.
+- `fromMinorUnits(amount: MinorAmount, currency: CurrencyCode): Result<Decimal>`.
 - `billfold` exports both, for hosts that show amounts or take them from a person. Their error is
   `validation_failed`, and `issues` names the argument that is wrong. Where the value came from an accounting system,
   the code that reads the response turns the error into `response_invalid`.

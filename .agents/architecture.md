@@ -37,7 +37,7 @@ Lower layers never import higher ones.
    pagination.
 4. `reports/`: pure functions that compute financial statements from unified data.
 5. `index.ts`: the public API. The functions `connect`, `startSignIn`, `finishSignIn`, `revokeSignIn` and
-   `createLimiter`, the money helpers `toMinor` and `fromMinor`, and the exported types and schemas. No default
+   `createLimiter`, the money helpers `toMinorUnits` and `fromMinorUnits`, and the exported types and schemas. No default
    export.
 
 ## 3. The public interface

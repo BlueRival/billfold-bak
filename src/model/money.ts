@@ -55,7 +55,7 @@ const refuseCurrency = (): Result<never> =>
  * more digits than the currency has is refused. Zeros at the end of the fraction do not count
  * as digits. Text has a point before the fraction and no other separator.
  */
-export function toMinor(
+export function toMinorUnits(
   value: string | number,
   currency: CurrencyCode,
 ): Result<MinorAmount> {
@@ -80,7 +80,7 @@ export function toMinor(
 }
 
 /** Writes minor units as a decimal number with all the digits of the currency. */
-export function fromMinor(
+export function fromMinorUnits(
   amount: MinorAmount,
   currency: CurrencyCode,
 ): Result<Decimal> {

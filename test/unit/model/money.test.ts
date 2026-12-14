@@ -1,11 +1,11 @@
 import { assert, constantFrom, maxSafeInteger, property } from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { fromMinor, toMinor } from '../../../src/model/money';
+import { fromMinorUnits, toMinorUnits } from '../../../src/model/money';
 import { CurrencyCode } from '../../../src/model/primitives';
 
 const currency = (code: string): CurrencyCode => CurrencyCode.parse(code);
 
-describe('toMinor', () => {
+describe('toMinorUnits', () => {
   it.each([
     ['12.34', 'USD', 1234],
     ['-12.3', 'USD', -1230],
@@ -22,7 +22,7 @@ describe('toMinor', () => {
     ['12.34', 'HRK', 1234],
     ['1200', 'BYR', 1200],
   ])('turns %s %s into %d', (text, code, minor) => {
-    expect(toMinor(text, currency(code))).toEqual({
+    expect(toMinorUnits(text, currency(code))).toEqual({
       ok: true,
       value: minor,
     });
@@ -30,12 +30,18 @@ describe('toMinor', () => {
 
   it('turns a number into the amount it is written as', () => {
     // 1.005 * 1000 and 4.35 * 100 are not whole numbers in floating point.
-    expect(toMinor(4.35, currency('USD'))).toEqual({ ok: true, value: 435 });
-    expect(toMinor(1.005, currency('BHD'))).toEqual({ ok: true, value: 1005 });
+    expect(toMinorUnits(4.35, currency('USD'))).toEqual({
+      ok: true,
+      value: 435,
+    });
+    expect(toMinorUnits(1.005, currency('BHD'))).toEqual({
+      ok: true,
+      value: 1005,
+    });
   });
 
   it('gives zero, not minus zero', () => {
-    const zero = toMinor('-0.00', currency('USD'));
+    const zero = toMinorUnits('-0.00', currency('USD'));
     expect(zero).toStrictEqual({ ok: true, value: 0 });
   });
 
@@ -50,14 +56,14 @@ describe('toMinor', () => {
     ['a currency that is not in the list', 1, 'ZZZ', 'currency'],
     ['a code that has no minor unit', 1, 'XAU', 'currency'],
   ])('refuses %s', (_what, value, code, path) => {
-    expect(toMinor(value, currency(code))).toMatchObject({
+    expect(toMinorUnits(value, currency(code))).toMatchObject({
       ok: false,
       error: { code: 'validation_failed', issues: [{ path }] },
     });
   });
 });
 
-describe('fromMinor', () => {
+describe('fromMinorUnits', () => {
   it.each([
     [1234, 'USD', '12.34'],
     [7, 'USD', '0.07'],
@@ -66,14 +72,17 @@ describe('fromMinor', () => {
     [1200, 'JPY', '1200'],
     [-5, 'BHD', '-0.005'],
   ])('turns %d %s into %s', (minor, code, text) => {
-    expect(fromMinor(minor, currency(code))).toEqual({ ok: true, value: text });
+    expect(fromMinorUnits(minor, currency(code))).toEqual({
+      ok: true,
+      value: text,
+    });
   });
 
   it.each([
     ['a currency that is not in the list', 1, 'ZZZ', 'currency'],
     ['an amount that is not whole', 0.5, 'USD', 'amount'],
   ])('refuses %s', (_what, minor, code, path) => {
-    expect(fromMinor(minor, currency(code))).toMatchObject({
+    expect(fromMinorUnits(minor, currency(code))).toMatchObject({
       ok: false,
       error: { code: 'validation_failed', issues: [{ path }] },
     });
@@ -83,8 +92,8 @@ describe('fromMinor', () => {
     const code = constantFrom('JPY', 'USD', 'BHD', 'CLF');
     assert(
       property(maxSafeInteger(), code, (minor, name) => {
-        const text = fromMinor(minor, currency(name));
-        const back = text.ok ? toMinor(text.value, currency(name)) : text;
+        const text = fromMinorUnits(minor, currency(name));
+        const back = text.ok ? toMinorUnits(text.value, currency(name)) : text;
         expect(back).toEqual({ ok: true, value: minor });
       }),
       { seed: 20261213 },
