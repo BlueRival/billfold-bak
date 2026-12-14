@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { Logger } from '../contract/logger';
 import { createError } from '../model/errors';
 import type { ErrorCode } from '../model/errors';
 import { err, ok } from '../model/result';
@@ -35,4 +36,26 @@ export function validate<T, I>(
           issues: parsed.error.issues.flatMap(issue => toIssues(issue)),
         }),
       );
+}
+
+/**
+ * Reads what a connector gave through its schema. The log says which parts do not match, and
+ * the host does not see them, because it cannot correct them.
+ */
+export function validateAnswer<T, I>(
+  schema: z.ZodType<T, I>,
+  value: I,
+  {
+    logger,
+    operation,
+  }: { readonly logger: Logger; readonly operation: string },
+): Result<T> {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) {
+    return ok(parsed.data);
+  }
+  const issues = parsed.error.issues.flatMap(issue => toIssues(issue));
+  const paths = issues.map(issue => issue.path).join(' ');
+  logger.error('answer_invalid', { operation, paths });
+  return err(createError('response_invalid'));
 }
