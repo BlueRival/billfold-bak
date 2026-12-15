@@ -2,7 +2,13 @@
 
 ## 1. Toolchain
 
-- Node.js 22.18.0 or newer for users of the package. Work on Billfold uses the version in `.nvmrc`.
+- Work on Billfold uses Node.js 26, the version in `.nvmrc`.
+- Users of the package: every Node.js line that the Node.js project still maintains, from one code base (release
+  schedule: https://github.com/nodejs/Release). Today that is 22 (from 22.18.0), 24 and 26. A line is added to
+  `engines`, CI and the README when it is released, and dropped when it reaches its end of life: 22 on 2027-04-30,
+  and 27 is added from 2027-04-22.
+- If Node.js makes a breaking change to an API Billfold uses, Billfold keeps at most one line from before the change,
+  and drops it as soon as the two newest lines both have the API after the change.
 - Core is the package at the root of the repo. Each connector is an npm workspace in `connectors/<id>/`; the
   `workspaces` entry is added with the first connector.
 - TypeScript, compiled by `tsc` only. No bundler. Node.js runs the development scripts (`.mts`) as they are.
@@ -131,7 +137,7 @@ that is better, in the same commit.
 ## 8. CI
 
 GitHub Actions workflow (`.github/workflows/ci.yml`), on pull request and on push to main. Tests run on the oldest
-supported Node.js version and on 22, 24 and 26. Lint, type checks and metrics run on the version in `.nvmrc`.
+supported Node.js version and on every supported line (section 1). Lint, type checks and metrics run on the version in `.nvmrc`.
 Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do not run there.
 
 ## 9. Release
