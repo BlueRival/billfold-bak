@@ -9,7 +9,8 @@ import { LIMIT_FILE, ratchetReport, testTime } from './test-time-rules.mts';
 const MAX_TEXT = 1000;
 const MAX_JOBS = 256;
 const MAX_INPUT = 1_000_000;
-const MAX_LIMIT_MINUTES = 600;
+// A whole CI run takes under 10 minutes (.agents/build-and-test.md section 8).
+const MAX_LIMIT_MINUTES = 10;
 
 const environmentSchema = z.object({
   JOBS: z.string().max(MAX_INPUT),
