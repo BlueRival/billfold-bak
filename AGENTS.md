@@ -17,7 +17,7 @@ of which spec file to read for which work.
 
 ## Status
 
-The scaffold (M0) and the unified model (M1, `src/model/`) are built. No connection can be made yet. Work follows `.agents/roadmap.md` milestone by milestone, in order.
+The scaffold (M0), the unified model (M1, `src/model/`), the core runtime (M2, `src/runtime/`) and the first part of the testkit (M3, `src/testkit/`) are built. No connector exists yet, so no connection to an accounting system can be made. Work follows `.agents/roadmap.md` milestone by milestone, in order.
 
 ## Manifest: read before acting
 
