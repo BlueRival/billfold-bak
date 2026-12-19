@@ -53,13 +53,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck:package
+      # The package as it would be published, installed and loaded on this version.
+      - run: npm run test:pack
 
   # The test time ratchet: how long this run took against the limit of .github/test-time.json,
   # in the summary of the run. Over the limit is a warning, never a failure: how long a run
   # waits for runners depends on GitHub, not on the code.
   time:
     name: Test time
-    needs: [check, test, pack]
+    needs: [check, test]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:

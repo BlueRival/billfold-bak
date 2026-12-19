@@ -76,6 +76,7 @@
     "test": "vitest run --coverage",
     "metrics": "node bin/metrics.mts",
     "prepack": "npm run build",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:pack": "node bin/pack-test.mts"
   }
 }
