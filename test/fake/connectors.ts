@@ -362,6 +362,13 @@ export function fullBooks(): FakeSystem {
   });
 }
 
+const WRITE = { read: true, create: 'optional', update: 'optional' } as const;
+const NO_WRITE = {
+  ...WRITE,
+  create: 'unsupported',
+  update: 'unsupported',
+} as const;
+
 const SMALL: Operations = {
   account: READS,
   contact: [...READS, 'create', 'update'],
@@ -378,6 +385,13 @@ export function smallBooks(): FakeSystem {
       ...none,
       without: ['version', 'accountNumber'],
       fields: { name: { maxLength: 24 } },
+      cases: [
+        { when: { isCustomer: true }, fields: { website: NO_WRITE } },
+        {
+          when: { isVendor: true },
+          fields: { 'addresses.kind': { ...WRITE, values: ['billing'] } },
+        },
+      ],
     },
     invoice: {
       ...none,

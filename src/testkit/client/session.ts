@@ -6,13 +6,14 @@ import type {
 } from '../../model/operations';
 import type { CurrencyCode } from '../../model/primitives';
 import type { Connection } from '../../runtime/connection';
+import { tableFor } from '../../runtime/enforce';
 import type { Write } from '../../runtime/enforce';
 import { isEmptyList, placesOf } from '../../runtime/places';
 import type { Findings } from './findings';
 import { partOf } from './parts';
 import type { Part } from './parts';
 import type { Fields } from './record';
-import type { Kit } from './samples';
+import type { Kit, Where } from './samples';
 
 const PLACEHOLDER: Fields = {
   id: '1',
@@ -56,7 +57,7 @@ export class Session {
         labels += 1;
         return `${String(this.#run)}-${String(labels)}`;
       },
-      allowed: (type, field, values) => this.#allowed(type, field, values),
+      allowed: (where, values) => this.#allowed(where, values),
       find: (type, fits = everything) => this.known(type).findLast(fits),
       made: type => this.#made.get(type)?.at(-1),
     };
@@ -99,11 +100,12 @@ export class Session {
   }
 
   #allowed(
-    type: RecordType,
-    field: string,
+    { type, field, record = {} }: Where,
     values: readonly string[],
   ): readonly string[] {
-    const can = this.can.objects[type]?.fields[field];
+    const table = this.can.objects[type];
+    const can =
+      table === undefined ? undefined : tableFor(table, record).fields[field];
     const isWritten = can !== undefined && can.create !== 'unsupported';
     return isWritten
       ? values.filter(value => can.values?.includes(value) ?? true)

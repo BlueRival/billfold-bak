@@ -9,17 +9,20 @@ import type { CurrencyCode } from '../../model/primitives';
 import { Address, TaxMode } from '../../model/shared';
 import type { Fields } from './record';
 
+/** A field of a type of record, and what is known of the record when it matters, such as its roles. */
+export interface Where {
+  readonly type: RecordType;
+  readonly field: string;
+  readonly record?: Fields;
+}
+
 /** What a sample is made from. */
 export interface Kit {
   readonly home: CurrencyCode;
   /** Gives a text that no other record has. */
   label(): string;
   /** Keeps the values that the connection can write in a field. */
-  allowed(
-    type: RecordType,
-    field: string,
-    values: readonly string[],
-  ): readonly string[];
+  allowed(where: Where, values: readonly string[]): readonly string[];
   /** The newest record of a type that fits. */
   find(
     type: RecordType,
@@ -99,8 +102,7 @@ const PLACE = {
 const contacts: readonly Make[] = ROLES.map(roles => kit => {
   const label = kit.label();
   const kinds = kit.allowed(
-    'contact',
-    'addresses.kind',
+    { type: 'contact', field: 'addresses.kind', record: roles },
     Address.unwrap().shape.kind.options,
   );
   return {
@@ -211,7 +213,8 @@ function linesOf({ kit, label, type }: Asked, taxMode: string) {
   const { accountId, taxRateId, percent } = booksFor(kit, deal);
   const side = deal === 'sales' ? 'sales' : 'purchase';
   const item = kit.find('item', one => one[side] !== undefined);
-  const discounts = kit.allowed(type, 'lines.discountPercent', ['10']);
+  const discount = { type, field: 'lines.discountPercent' };
+  const isDiscounted = kit.allowed(discount, ['10']).length > 0;
   const hours = 2 + (countOf(label) % 2);
   const lineOf = (value: number) => {
     const amount = amountOf(kit, value);
@@ -221,7 +224,7 @@ function linesOf({ kit, label, type }: Asked, taxMode: string) {
   };
   return [
     {
-      ...lineOf(hours * (discounts.length > 0 ? 9 : 10)),
+      ...lineOf(hours * (isDiscounted ? 9 : 10)),
       description: `Hours of ${label}`,
       accountId,
       quantity: String(hours),
@@ -261,7 +264,10 @@ const makeDocument =
   (type: DocumentType, post: boolean, mode?: string): Make =>
   kit => {
     const label = kit.label();
-    const [first = ''] = kit.allowed(type, 'taxMode', TaxMode.options);
+    const [first = ''] = kit.allowed(
+      { type, field: 'taxMode' },
+      TaxMode.options,
+    );
     const taxMode = mode ?? first;
     return {
       number: label,
