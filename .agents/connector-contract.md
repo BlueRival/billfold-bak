@@ -300,13 +300,17 @@ adapter. It runs `checkConnector`, and then, for each adapter and each declared 
 2. Every error fixture classifies to its expected error code and retryability.
 3. A list with two pages walks both pages and stops; a repeated cursor ends with `internal`.
 4. A write sends a request whose body matches the recorded expected request fixture.
-5. A `401` triggers exactly one refresh and one retry.
+5. A `401` triggers exactly one refresh and one retry. For each adapter the suite takes its first fixture with a success
+   answer, answers the first request with a `401` and no body, the refresh with `auth/refresh.json`, and the retry with the
+   fixture's answer.
 6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
    by at least one fixture. No fixture fills a field declared unreadable.
 7. The connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the functions and
    the handle return. For `session` and `credentials`, which are opaque, the host's documentation says not to read them.
 8. Adapters given fixtures of the same record return the same id for it.
-9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
+9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting). The suite
+   runs each fixture whose `expected` has `retryAfterMs`, answers every request with it, and checks the time between the
+   requests. A read must be retried when the delay is within the retry policy.
 10. `configure` accepts the options, and refuses them with the right key in `issues` when a required one is missing, a
     choice is not in the list, or a key is unknown.
 11. The package exports the connector and nothing else.
@@ -320,7 +324,7 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
   input?: JsonValue,       // for a write: the unified argument the handler is called with
   request?: JsonValue,     // for a write: the request the connector must send for `input`
   response: { status: number, headers: Record<string, string>, body: JsonValue },  // a string body is the raw text, so '' is no body; any other value is sent as JSON
-  expected?: { code: ErrorCode, retryable: boolean },  // required when status is not 2xx
+  expected?: { code: ErrorCode, retryable: boolean, retryAfterMs?: number },  // required when status is not 2xx
 }
 ```
 
