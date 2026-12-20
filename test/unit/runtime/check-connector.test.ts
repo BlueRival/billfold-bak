@@ -73,7 +73,7 @@ describe('checkConnector', () => {
           account: LIST,
           invoice: LIST,
           bill: LIST,
-          contact: { update: refuse },
+          contact: { ...LIST, update: refuse },
         },
       },
       {
@@ -174,6 +174,8 @@ describe('checkConnector', () => {
     expect(pathsOf(adapter(objects, { objects: handlers }, reports))).toEqual([
       'adapters.0.capabilities.reports.balance_sheet',
       'adapters.0.capabilities.reports.aged_receivables',
+      'adapters.0.capabilities.reports.aged_receivables',
+      'adapters.0.capabilities.reports.aged_payables',
     ]);
   });
 });
