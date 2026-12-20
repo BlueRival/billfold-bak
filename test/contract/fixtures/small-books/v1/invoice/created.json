@@ -14,7 +14,7 @@
     "lines": [
       {
         "description": "Two chairs",
-        "accountId": "4",
+        "itemId": "4",
         "quantity": "2",
         "unitPrice": "500",
         "discountPercent": "0",
@@ -38,7 +38,7 @@
     "lines": [
       {
         "description": "Two chairs",
-        "account_id": "4",
+        "item_id": "4",
         "quantity": "2",
         "unit_price": "500",
         "discount_percent": "0",
@@ -70,7 +70,7 @@
         {
           "id": "L1",
           "description": "Two chairs",
-          "account_id": "4",
+          "item_id": "4",
           "quantity": "2",
           "unit_price": "500",
           "discount_percent": "0",

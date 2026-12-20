@@ -298,6 +298,14 @@ describe('the connector contract suite on faults', () => {
         message: 'No `update` fixture has a success answer.',
       },
       {
+        path: 'fixtures/v1/item',
+        message: 'No `list` fixture has a success answer.',
+      },
+      {
+        path: 'fixtures/v1/item',
+        message: 'No `get` fixture has a success answer.',
+      },
+      {
         path: 'fixtures/v1/invoice',
         message: 'No `list` fixture has a success answer.',
       },

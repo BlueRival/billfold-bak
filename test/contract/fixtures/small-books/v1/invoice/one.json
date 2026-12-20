@@ -22,7 +22,7 @@
         {
           "id": "L1",
           "description": "Two chairs",
-          "account_id": "4",
+          "item_id": "4",
           "quantity": "2",
           "unit_price": "500",
           "discount_percent": "0",

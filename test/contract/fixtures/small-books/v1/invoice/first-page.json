@@ -16,7 +16,7 @@
           "tax_mode": "none",
           "lines": [
             {
-              "account_id": "4",
+              "item_id": "4",
               "amount": 50,
               "tracking": []
             }

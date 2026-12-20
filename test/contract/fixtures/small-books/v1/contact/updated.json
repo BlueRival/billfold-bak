@@ -3,14 +3,11 @@
   "operation": "update",
   "input": {
     "name": "Ada Byron",
-    "isCustomer": true,
-    "isVendor": false,
     "companyName": "Ada and Sons",
     "firstName": "Ada",
     "lastName": "Lovelace",
     "email": "ada@example.test",
     "phone": "555-0100",
-    "website": "https://example.test",
     "taxNumber": "TX-1",
     "currency": "EUR",
     "addresses": [
@@ -25,18 +22,16 @@
         "country": "Ireland",
         "countryCode": "IE"
       }
-    ]
+    ],
+    "website": "https://example.test"
   },
   "request": {
     "name": "Ada Byron",
-    "is_customer": true,
-    "is_vendor": false,
     "company_name": "Ada and Sons",
     "first_name": "Ada",
     "last_name": "Lovelace",
     "email": "ada@example.test",
     "phone": "555-0100",
-    "website": "https://example.test",
     "tax_number": "TX-1",
     "currency": "EUR",
     "addresses": [
@@ -51,7 +46,8 @@
         "country": "Ireland",
         "country_code": "IE"
       }
-    ]
+    ],
+    "website": "https://example.test"
   },
   "response": {
     "status": 200,
