@@ -134,7 +134,7 @@ function widen({ cases: _cases, ...table }: Table, field: string): Table {
 async function checkFields(subject: Subject, trials: Trials): Promise<void> {
   const { write } = trials;
   const isOpen = (table: Table, field: string): boolean =>
-    field === '' || canWrite(table, field, write);
+    field === '' || canWrite(table.fields, field, write);
   // The field may be one that a case names, so what is sent is kept by the cases it then matches.
   const wrongWith = (sample: Fields, table: Table, field: string): Fields => {
     const first = keep(sample, widen(table, field), write);

@@ -1,0 +1,17 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "7",
+      "status": "active",
+      "name": "Ada",
+      "is_customer": true,
+      "is_vendor": false,
+      "account_number": "C-7",
+      "addresses": []
+    }
+  }
+}

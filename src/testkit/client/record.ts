@@ -61,8 +61,12 @@ export type Table = Pick<
   'fields' | 'cases' | 'createModes'
 >;
 
-export function canWrite(table: Table, field: string, write: Write): boolean {
-  const can = table.fields[field]?.[write] ?? 'unsupported';
+export function canWrite(
+  fields: Table['fields'],
+  field: string,
+  write: Write,
+): boolean {
+  const can = fields[field]?.[write] ?? 'unsupported';
   return can !== 'unsupported';
 }
 
@@ -96,7 +100,7 @@ export function keep(record: Fields, all: Table, write: Write): Fields {
     if (field === 'post') {
       return write === 'create' ? value : undefined;
     }
-    if (canWrite(table, field, write)) {
+    if (canWrite(table.fields, field, write)) {
       return apartFrom(fit(place, table), field, table);
     }
     // A new record needs each of its lists, so one that cannot be written is empty.
