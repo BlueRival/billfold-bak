@@ -76,6 +76,8 @@ export const Fixture = z
     id: z.string().min(1).optional(),
     /** For a list: its page holds every record, because the vendor answers every record in one page. */
     complete: z.literal(true).optional(),
+    /** For a list: the next cursor comes from the request, not from the answer, so the same answer twice cannot repeat it. */
+    cursorFromRequest: z.literal(true).optional(),
   })
   .refine(hasExpected, NEEDS_EXPECTED)
   .readonly();

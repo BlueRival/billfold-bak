@@ -327,6 +327,17 @@ describe('the connector contract suite', () => {
     ]);
   });
 
+  it('does not repeat the answer of a page whose next cursor comes from the request', async () => {
+    const faults = await runConnectorContract({
+      module: {
+        forgetfulBooks: changed(page => forgetful(listsContacts(page))),
+      },
+      options,
+      fixtures: 'test/contract/fixtures/from-request',
+    });
+    expect(faults).toEqual([]);
+  });
+
   it('calls every operation that a fixture can name', async () => {
     const full = fullBooks().target;
     const faults = await runConnectorContract({
