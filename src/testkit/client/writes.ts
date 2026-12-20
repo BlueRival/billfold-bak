@@ -151,7 +151,7 @@ async function write(
   const last = can(subject, 'update')
     ? await update(subject, make, { written, read })
     : read;
-  session.remember(type, [last]);
+  session.rememberMade(type, last);
 }
 
 /** Tries one sample. One with a value that the connection does not list must be refused. */

@@ -39,6 +39,7 @@ export class Session {
   /** Makes samples that are never sent. They name records that do not exist. */
   readonly draftKit: Kit;
   readonly #known = new Map<RecordType, readonly Fields[]>();
+  readonly #made = new Map<RecordType, readonly Fields[]>();
   /** The fields that were written with a value, such as `create invoice.lines.amount`. */
   readonly #used = new Set<string>();
 
@@ -57,8 +58,13 @@ export class Session {
       },
       allowed: (type, field, values) => this.#allowed(type, field, values),
       find: (type, fits = everything) => this.known(type).findLast(fits),
+      made: type => this.#made.get(type)?.at(-1),
     };
-    this.draftKit = { ...this.kit, find: () => PLACEHOLDER };
+    this.draftKit = {
+      ...this.kit,
+      find: () => PLACEHOLDER,
+      made: () => PLACEHOLDER,
+    };
   }
 
   /** Sets the number that tells the records of this run from those of the runs before it. */
@@ -72,6 +78,12 @@ export class Session {
 
   remember(type: RecordType, records: readonly Fields[]): void {
     this.#known.set(type, [...this.known(type), ...records]);
+  }
+
+  /** Remembers a record that this run wrote. */
+  rememberMade(type: RecordType, record: Fields): void {
+    this.remember(type, [record]);
+    this.#made.set(type, [...(this.#made.get(type) ?? []), record]);
   }
 
   use(write: Write, type: RecordType, sent: Fields): void {

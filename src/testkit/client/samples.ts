@@ -25,6 +25,8 @@ export interface Kit {
     type: RecordType,
     fits?: (record: Fields) => boolean,
   ): Fields | undefined;
+  /** The newest record of a type that this run wrote. */
+  made(type: RecordType): Fields | undefined;
 }
 
 /** Makes one sample. It makes another one each time, with a label of its own. */
@@ -46,7 +48,7 @@ const FEBRUARY = '2026-02';
 
 export const nameOf = (label: string): string => `Billfold test ${label}`;
 
-const accounts: readonly Make[] = AccountType.options.map(type => kit => {
+function accountOf(kit: Kit, type: AccountType): object {
   const label = kit.label();
   return {
     code: label,
@@ -54,10 +56,29 @@ const accounts: readonly Make[] = AccountType.options.map(type => kit => {
     description: `Description ${label}`,
     type,
     currency: kit.home,
-    parentId: kit.find('account', one => one['type'] === type)?.['id'],
     taxRateId: kit.find('tax_rate')?.['id'],
   };
-});
+}
+
+/**
+ * An account under the newest account that this run made, of the same type. Many systems let only
+ * some of their own accounts have sub-accounts, and a client cannot tell which, so the parent is
+ * always one the suite made.
+ */
+const subAccount: Make = kit => {
+  const parent = kit.made('account');
+  const type = AccountType.catch('expense').parse(parent?.['type']);
+  return { ...accountOf(kit, type), parentId: parent?.['id'] };
+};
+
+const accounts: readonly Make[] = [
+  ...AccountType.options.map(
+    (type): Make =>
+      kit =>
+        accountOf(kit, type),
+  ),
+  subAccount,
+];
 
 const ROLES = [
   { isCustomer: true, isVendor: false },
