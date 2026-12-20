@@ -54,14 +54,16 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Account writes (sandbox calls, 2026-12-20): every write sends a new `requestid`, so a retry returns the first answer
   and never writes twice; writes are `retrySafe`. Create sends Name and AccountType; `current_asset` is sent with the
   sub type `OtherCurrentAssets` and `inventory` with `Inventory`, so the account reads back as the type written.
+  `fixed_asset` is sent with `OtherFixedAssets` and `equity` with `OwnersEquity` (sandbox, 2026-12-19): without a
+  sub type, QuickBooks refuses a Fixed Asset (6000, "unable to parse") and gives an Equity account a sub type that a
+  company may have only once (6000). The other types take Intuit's default, which the sandbox accepted for each.
   Update is a sparse update at the expected version, or at the SyncToken read just before it. `type` is written on
   create only: a sparse update that sends a type alone is answered 200 and ignored, and a type changes only with a
   sub type to match. `currency` is not writable (CurrencyRef is read only; on create it is ignored without an error).
   Fault 6240 (duplicate name) is `rejected`/`duplicate_name`; 6000 (business rule, for example a duplicate AcctNum or a
   parent of another type), 2180 (a colon in the name) and 2050 (text too long) are `rejected`/`other`.
 - Unsettled for account writes: a sub-account whose type differs from its parent's is refused (6000), so a host must
-  give the parent's type; whether to send a default sub type for every type (Intuit picks one, for example Travel for
-  Expense); the fault element names are not yet mapped to unified paths; fault 2010 ("invalid or unsupported
+  give the parent's type; the fault element names are not yet mapped to unified paths; fault 2010 ("invalid or unsupported
   property") came back for a missing parent and for deactivating one sub-account, and stays `internal`.
 - Contact writes (sandbox calls, 2026-12-20): create posts a Customer when `isCustomer` is true, else a Vendor. name,
   companyName, firstName, lastName, email, phone and website are written on create and update (DisplayName, CompanyName,
