@@ -41,6 +41,20 @@ Default limits below are starting values in each adapter. The `limits` argument 
   that cannot be read, or whose net for the contact is zero, makes the record `response_invalid`.
 - Unsettled: how many values an `IN` list may hold; the query page states no limit. The connector asks for 100 ids at
   a time.
+- Tax rates: a unified tax rate is a TaxCode, because lines and items name a TaxCode. Its `ratePercent` is the exact
+  decimal sum of the `RateValue` of each TaxRate the code names. The code that is not taxable (NON) is 0 percent.
+  `appliesTo` says which of the sales and purchase rate lists have rates. A code is left out when it has no rates
+  (TAX and the other pseudo codes), when its sales and purchase rates differ, when it names a rate that has no value,
+  or when a rate is charged other than on the amount: the TaxCode page and the XSD do not say how `TaxOnTax` and
+  `TaxOnAmountPlusTax` compound. `modifiedSince` is `none`, because a change to a TaxRate does not change the code.
+- Settled by sandbox calls on 2026-12-20: only `select * from TaxCode` with no filter answers with the pseudo codes
+  TAX, NON and CustomSalesTax; any `WHERE` leaves them out. The TaxCode query ignores `MAXRESULTS`, so a list is one
+  page. `where Active = false` answers with the inactive codes. `GET taxcode/NON` and `taxcode/TAX` answer fault
+  2030, so a read of one code reads the list. An `IN` list naming NON or TAX answers fault 2090. Every rate list is
+  an object `{TaxRateDetail: [...]}`.
+- Unsettled: whether the plain TaxCode query ever answers with inactive codes (the connector filters them by
+  `Active` either way), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (settled only by a company with such a
+  code; until then those codes are left out).
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
   computed cross-check.
