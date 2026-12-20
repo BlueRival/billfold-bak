@@ -67,7 +67,7 @@ describe('Capabilities', () => {
     contactRoles: 'separate',
     currencies: 'home_only',
     objects: { account },
-    reports: { trial_balance: { basis: ['accrual'] } },
+    reports: { trial_balance: { basis: ['accrual'], anyDay: true } },
   };
 
   it('names only the objects and reports that the connection has', () => {
@@ -76,7 +76,10 @@ describe('Capabilities', () => {
 
   it('refuses an object or a report that the model does not have', () => {
     const objects = { ...table, objects: { estimate: account } };
-    const reports = { ...table, reports: { budget: { basis: [] } } };
+    const reports = {
+      ...table,
+      reports: { budget: { basis: [], anyDay: true } },
+    };
     expect(Capabilities.safeParse(objects).success).toBe(false);
     expect(Capabilities.safeParse(reports).success).toBe(false);
   });

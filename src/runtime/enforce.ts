@@ -1,20 +1,28 @@
 import type { JsonValue } from '../contract/http';
 import type { BillfoldError } from '../model/errors';
 import type { FieldCapability, ObjectCapabilities } from '../model/operations';
-import { fieldsOf, isEmptyList, join, partsOf } from './places';
+import { fieldsOf, isEmptyList, isList, join, partsOf } from './places';
 import type { Place } from './places';
 
 export type Issue = NonNullable<BillfoldError['issues']>[number];
 export type Write = 'create' | 'update';
+type Fields = Readonly<Record<string, JsonValue>>;
 
 interface Table {
   readonly can: ObjectCapabilities;
   readonly write: Write;
+  readonly record: Fields;
 }
 
 const NO_FIELD = 'This connection cannot write this field.';
 const NO_VALUE = 'This connection cannot write this value.';
 const NEEDED = 'This connection needs this field.';
+const apart = (name: string): string =>
+  `This connection cannot write this field together with ${name}.`;
+const beside = (name: string): string =>
+  `This connection needs this field together with ${name}.`;
+const nameOf = (field: string): string =>
+  field.slice(field.lastIndexOf('.') + 1);
 
 function findMissing(place: Place, { can, write }: Table): readonly Issue[] {
   const fields = fieldsOf(place.value);
@@ -23,10 +31,7 @@ function findMissing(place: Place, { can, write }: Table): readonly Issue[] {
   }
   return Object.entries(can.fields)
     .filter(([, { create }]) => create === 'required')
-    .map(([field]) => ({
-      field,
-      name: field.slice(field.lastIndexOf('.') + 1),
-    }))
+    .map(([field]) => ({ field, name: nameOf(field) }))
     .filter(({ field, name }) => field === join(place.field, name))
     .filter(
       ({ name }) => fields[name] === undefined || isEmptyList(fields[name]),
@@ -34,20 +39,73 @@ function findMissing(place: Place, { can, write }: Table): readonly Issue[] {
     .map(({ name }) => ({ path: join(place.path, name), message: NEEDED }));
 }
 
-function checkValue(
+/** Finds the fields of one object that its other fields exclude, or need and do not have. */
+function findPairs(place: Place, { can, write }: Table): readonly Issue[] {
+  const fields = fieldsOf(place.value) ?? {};
+  const isSet = (name: string) => fields[name] !== undefined;
+  return Object.keys(fields).flatMap(name => {
+    const { excludes = [], needs = [] } =
+      can.fields[join(place.field, name)] ?? {};
+    const pairs = [
+      ...excludes
+        .map(nameOf)
+        .filter(isSet)
+        .map(other => ({ other, message: apart(name) })),
+      ...(write === 'create' ? needs : [])
+        .map(nameOf)
+        .filter(other => !isSet(other))
+        .map(other => ({ other, message: beside(name) })),
+    ];
+    return pairs.map(({ other, message }) => ({
+      path: join(place.path, other),
+      message,
+    }));
+  });
+}
+
+/** What is wrong with the size of a list, or with a value that must equal another field. */
+function checkShape(
   { value, path }: Place,
-  { values, maxLength }: FieldCapability,
+  { maxItems = Infinity, equals }: FieldCapability,
+  record: Fields,
 ): readonly Issue[] {
-  if (value === null || typeof value === 'object') {
-    return [];
+  if (isList(value) && value.length > maxItems) {
+    return [{ path, message: `The most entries are ${String(maxItems)}.` }];
   }
+  const other = equals === undefined ? undefined : record[equals];
+  return other === undefined || other === value
+    ? []
+    : [
+        {
+          path,
+          message: `This connection needs the value of ${String(equals)} here.`,
+        },
+      ];
+}
+
+/** What is wrong with a value that is neither a list nor an object. */
+function checkPlain(
+  [value, path]: readonly [string | number | boolean, string],
+  { values, maxLength: most = Infinity }: FieldCapability,
+): readonly Issue[] {
   if (values?.includes(String(value)) === false) {
     return [{ path, message: NO_VALUE }];
   }
-  const most = maxLength ?? Infinity;
   return typeof value === 'string' && value.length > most
     ? [{ path, message: `The longest text is ${String(most)} characters.` }]
     : [];
+}
+
+function checkValue(
+  place: Place,
+  field: FieldCapability,
+  record: Fields,
+): readonly Issue[] {
+  const shape = checkShape(place, field, record);
+  const { value, path } = place;
+  return shape.length > 0 || value === null || typeof value === 'object'
+    ? shape
+    : checkPlain([value, path], field);
 }
 
 function checkPost({ value, path }: Place, { can }: Table): readonly Issue[] {
@@ -78,16 +136,35 @@ function checkPlace(
       : [{ path: place.path, message: NO_FIELD }];
     return { isKnown: false, issues };
   }
-  return { isKnown: true, issues: checkValue(place, field) };
+  return { isKnown: true, issues: checkValue(place, field, table.record) };
+}
+
+/** The table of one record: the fields of each case it matches replace those of the object. */
+export function tableFor<
+  T extends Pick<ObjectCapabilities, 'fields' | 'cases'>,
+>(can: T, record: Fields): T {
+  const matched = (can.cases ?? []).filter(({ when }) =>
+    Object.entries(when).every(([name, value]) => record[name] === value),
+  );
+  return matched.length === 0
+    ? can
+    : {
+        ...can,
+        fields: Object.fromEntries(
+          [can.fields, ...matched.map(one => one.fields)].flatMap(one =>
+            Object.entries(one),
+          ),
+        ),
+      };
 }
 
 /** Finds each part of a record that this connection cannot write. */
 export function findUnsupported(
-  record: JsonValue,
+  record: Fields,
   can: ObjectCapabilities,
   write: Write,
 ): readonly Issue[] {
-  const table = { can, write };
+  const table = { can: tableFor(can, record), write, record };
   const issues: Issue[] = [];
   const places: Place[] = [{ value: record, field: '', path: '' }];
   // The list grows while it is walked, until every part has had its turn.
@@ -95,7 +172,7 @@ export function findUnsupported(
     const found = checkPlace(place, table);
     issues.push(...found.issues);
     if (found.isKnown) {
-      issues.push(...findMissing(place, table));
+      issues.push(...findMissing(place, table), ...findPairs(place, table));
       places.push(...partsOf(place));
     }
   }

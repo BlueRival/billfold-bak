@@ -1,0 +1,21 @@
+# Weekly updates of the npm packages of the lock file and of the actions of every workflow.
+# Minor and patch updates of one ecosystem come together in one pull request; a major update
+# comes alone. An admin approves each Dependabot pull request (G6).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+        update-types: [minor, patch]

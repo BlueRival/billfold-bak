@@ -53,6 +53,7 @@ const ERRORS: Readonly<Record<string, Classification>> = {
     reason: 'duplicate_number',
   },
   'E-TOO_MUCH': { kind: 'error', code: 'rejected', reason: 'over_allocated' },
+  'E-COUNTED': { kind: 'error', code: 'rejected', reason: 'other' },
   'E-BUSY': { kind: 'retry', reason: 'unavailable' },
 };
 const ErrorBody = z.object({ code: z.string() });
