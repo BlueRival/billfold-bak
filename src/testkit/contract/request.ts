@@ -10,6 +10,7 @@ import type { Subject } from './answers';
 import { onHandle } from './drive';
 import { isSuccess, parseJson } from './fixtures';
 import type { Case, Fixture, FixtureObject } from './fixtures';
+import type { SentRequest } from '../fetch';
 import { operate } from './operate';
 import type { Outcome } from './operate';
 
@@ -29,10 +30,10 @@ function sameBody(recorded: JsonValue, body: string): boolean {
   return sent.ok && isDeepStrictEqual(sent.value, recorded);
 }
 
-/** What a call with a fixture's answer gives, and the body of each request it sends. */
+/** What a call with a fixture's answer gives, and each request it sends: method, address and body. */
 export interface Sent {
   readonly outcome: Outcome;
-  readonly bodies: readonly string[];
+  readonly requests: readonly SentRequest[];
 }
 
 /** Calls the operation of a fixture on its object, with its answer to every request. */
@@ -41,20 +42,20 @@ export async function send(
   object: FixtureObject,
   fixture: Fixture,
 ): Promise<Sent> {
-  const bodies: string[] = [];
+  const requests: SentRequest[] = [];
   const next = inTurn([fixture]);
   const done = await onHandle(
     {
       ...subject,
       answer: request => {
-        bodies.push(request.body);
+        requests.push(request);
         return next();
       },
       refresh: renewAnyway,
     },
     async books => await operate(books, object, fixture),
   );
-  return { outcome: done.ok ? done.value : done, bodies };
+  return { outcome: done.ok ? done.value : done, requests };
 }
 
 /** Calls a write with its answer, and looks for the recorded body among the requests. */
@@ -76,7 +77,8 @@ async function checkRequest(
       },
     ];
   }
-  const { bodies } = await send(subject, one.object, one.fixture);
+  const { requests } = await send(subject, one.object, one.fixture);
+  const bodies = requests.map(({ body }) => body);
   return bodies.some(body => sameBody(request, body))
     ? []
     : [
