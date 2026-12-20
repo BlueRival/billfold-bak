@@ -1,0 +1,6 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": { "status": 404, "headers": {}, "body": { "code": "E-MISSING" } },
+  "expected": { "code": "conflict", "retryable": false }
+}

@@ -50,6 +50,42 @@ describe('PaymentCreate', () => {
     ]);
   });
 
+  it.each([
+    ['a payment', PaymentCreate, 'invoice', 'credit_note'],
+    ['a bill payment', BillPaymentCreate, 'bill', 'vendor_credit'],
+  ])(
+    'counts a credit used in %s against the documents it pays',
+    (_what, schema, paid, credit) => {
+      const used = { ...payment(to(paid, 100), to(credit, 100)), amount: 0 };
+      const over = payment(to(paid, 1101), to(credit, 100));
+      expect([
+        schema.safeParse(used).success,
+        schema.safeParse(payment(to(paid, 1100), to(credit, 100))).success,
+        schema.safeParse(over).success,
+      ]).toEqual([true, true, false]);
+    },
+  );
+
+  it.each([
+    ['a payment', PaymentCreate, 'invoice'],
+    ['a bill payment', BillPaymentCreate, 'bill'],
+  ])(
+    'counts a journal entry in %s with its own sign',
+    (_what, schema, paid) => {
+      const credited = {
+        ...payment(to(paid, 50), to('journal_entry', -20)),
+        amount: 30,
+      };
+      const owed = payment(to('journal_entry', 1000));
+      const over = payment(to(paid, 1), to('journal_entry', 1000));
+      expect([
+        schema.safeParse(credited).success,
+        schema.safeParse(owed).success,
+        schema.safeParse(over).success,
+      ]).toEqual([true, true, false]);
+    },
+  );
+
   it('names the allocation of the wrong kind', () => {
     const input = payment(to('invoice', 1), to('bill', 1));
     expect(PaymentCreate.safeParse(input).error?.issues).toMatchObject([

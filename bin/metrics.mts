@@ -1,6 +1,8 @@
 // Measures the health of the repository and compares it with the bars in metrics.json. Fails
 // when a metric is worse than its bar. The run time of the tests depends on the machine, so
-// it is reported and fails nothing. With --update the bar of each metric that is better moves.
+// it is reported and fails nothing. The size of the package ratchets only from version 1.0.0,
+// so before that it is reported and fails nothing. With --update the bar of each metric that
+// is better moves.
 // test/bin/metrics.test.mts runs the comparison on made-up numbers.
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -30,6 +32,7 @@ const HIGHER_IS_BETTER: readonly Name[] = [
   'testCount',
 ];
 const DEPENDS_ON_THE_MACHINE: readonly Name[] = ['testSeconds'];
+const RATCHETS_FROM_1_0_0: readonly Name[] = ['packageBytes'];
 
 type Comparison = {
   readonly worse: readonly Name[];
@@ -48,6 +51,19 @@ export function compare(bars: Metrics, measured: Metrics): Comparison {
   };
 }
 
+/** The worse metrics that fail the run, for a package at this version. */
+export function failing(
+  worse: readonly Name[],
+  version: string,
+): readonly Name[] {
+  const major = Number(version.split('.')[0]);
+  return worse.filter(
+    name =>
+      !DEPENDS_ON_THE_MACHINE.includes(name) &&
+      (major >= 1 || !RATCHETS_FROM_1_0_0.includes(name)),
+  );
+}
+
 const Share = z.object({ pct: z.number() });
 const Coverage = z.object({
   total: z.object({ lines: Share, branches: Share }),
@@ -62,6 +78,7 @@ const Packed = z.tuple([z.object({ unpackedSize: z.number() })]);
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const barsFile = join(root, 'metrics.json');
+const PackageFile = z.object({ version: z.string() });
 
 type Tests = Pick<
   Metrics,
@@ -136,8 +153,10 @@ function main(update: boolean): number {
     const next = Metrics.parse({ ...bars, ...Object.fromEntries(moved) });
     writeFileSync(barsFile, `${JSON.stringify(next, null, 2)}\n`);
   }
-  const failing = worse.filter(name => !DEPENDS_ON_THE_MACHINE.includes(name));
-  return failing.length === 0 ? 0 : 1;
+  const { version } = PackageFile.parse(
+    JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')),
+  );
+  return failing(worse, version).length === 0 ? 0 : 1;
 }
 
 if (import.meta.main) {

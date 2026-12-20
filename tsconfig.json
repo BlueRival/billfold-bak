@@ -27,16 +27,25 @@
     // Off: it forbids import and export statements in a file that becomes CommonJS.
     "verbatimModuleSyntax": false,
     // On: only the types of our own code are checked, not those inside the packages we use.
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // A connector imports core by its package names, as a host does. Here they are core's own
+    // source, so a connector is checked and tested against the core beside it.
+    "paths": {
+      "billfold": ["./src/index.ts"],
+      "billfold/connector": ["./src/connector.ts"]
+    }
   },
   "include": [
     "src/**/*.ts",
     "src/**/*.mts",
+    "connectors/*/src/**/*.ts",
+    "connectors/*/src/**/*.mts",
     "test/**/*.ts",
     "test/lint/**/*.mts",
     "test/bin/**/*.mts",
     "lint/**/*.mts",
     "bin/**/*.mts",
-    "vitest.config.mts"
+    "vitest.config.mts",
+    "vitest.live.config.mts"
   ]
 }

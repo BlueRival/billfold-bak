@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Adapter } from '../../../src/contract/connector';
 import { AdapterId } from '../../../src/model/credentials';
 import { createError } from '../../../src/model/errors';
-import { err } from '../../../src/model/result';
+import { err, ok } from '../../../src/model/result';
 import { allowedOf, capabilitiesOf } from '../../../src/runtime/capabilities';
 
 const refuse = async () =>
@@ -13,6 +13,8 @@ const TABLE = {
   modifiedSince: 'none',
   optimisticConcurrency: false,
 } as const;
+
+const aging = async () => await Promise.resolve(ok({ contacts: [] }));
 
 // An adapter that has these handlers, and a table for five types of records.
 const adapter = (change: Partial<Adapter> = {}): Adapter => ({
@@ -68,6 +70,26 @@ describe('what an adapter can do', () => {
           'list_deleted',
         ],
       },
+    });
+  });
+
+  it('makes an aged report for any day only when the vendor computes it', () => {
+    const accrual = { basis: ['accrual'] } as const;
+    const listed = {
+      ...adapter().capabilities,
+      reports: {
+        trial_balance: accrual,
+        aged_receivables: accrual,
+        aged_payables: accrual,
+      },
+    };
+    const { reports } = capabilitiesOf(
+      adapter({ capabilities: listed, reports: { aged_payables: aging } }),
+    );
+    expect(reports).toEqual({
+      trial_balance: { basis: ['accrual'], anyDay: true },
+      aged_receivables: { basis: ['accrual'], anyDay: false },
+      aged_payables: { basis: ['accrual'], anyDay: true },
     });
   });
 

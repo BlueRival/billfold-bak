@@ -1,0 +1,21 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "list",
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "8",
+          "status": "active",
+          "name": "Bea",
+          "is_customer": true,
+          "is_vendor": false,
+          "addresses": []
+        }
+      ],
+      "next": "1"
+    }
+  }
+}

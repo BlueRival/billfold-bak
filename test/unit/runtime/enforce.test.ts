@@ -26,7 +26,7 @@ const able = (
 });
 
 const paths = (
-  input: JsonValue,
+  input: Readonly<Record<string, JsonValue>>,
   fields: Readonly<Record<string, FieldCapability>>,
   write: 'create' | 'update' = 'create',
 ): readonly string[] =>
@@ -104,5 +104,144 @@ describe('a record to write', () => {
   it('is put in the books or kept as a draft only as the table says', () => {
     expect(paths({ post: true }, {})).toEqual([]);
     expect(paths({ post: false }, {})).toEqual(['post']);
+  });
+});
+
+describe('the cases of a table', () => {
+  const FIELDS = {
+    isVendor: field(),
+    accountNumber: field(),
+    addresses: field(),
+    'addresses.kind': field({ values: ['billing', 'shipping'] }),
+  };
+  const CASES = [
+    { when: { isVendor: false }, fields: { accountNumber: NO_WRITE } },
+    {
+      when: { isVendor: true },
+      fields: { 'addresses.kind': field({ values: ['billing'] }) },
+    },
+  ];
+  const casePaths = (
+    input: Readonly<Record<string, JsonValue>>,
+    write: 'create' | 'update',
+  ) =>
+    findUnsupported(input, { ...able(FIELDS), cases: CASES }, write).map(
+      issue => issue.path,
+    );
+  const SHIPPING = [{ kind: 'shipping' }];
+
+  it('narrow the fields of each record that has the values they name', () => {
+    expect(
+      [
+        { isVendor: false, accountNumber: '7', addresses: SHIPPING },
+        { isVendor: true, accountNumber: '7', addresses: SHIPPING },
+      ].map(input => casePaths(input, 'create')),
+    ).toEqual([['accountNumber'], ['addresses.0.kind']]);
+  });
+
+  it('leave a change alone that does not name the values', () => {
+    expect(casePaths({ accountNumber: '7' }, 'update')).toEqual([]);
+    expect(
+      casePaths({ isVendor: false, accountNumber: '7' }, 'update'),
+    ).toEqual(['accountNumber']);
+  });
+
+  it('are a valid part of the capabilities', () => {
+    const can = { ...able(FIELDS), cases: CASES };
+    expect(ObjectCapabilities.parse(can)).toEqual(can);
+  });
+});
+
+describe('fields that go together', () => {
+  const FIELDS = {
+    lines: field(),
+    'lines.accountId': field({ excludes: ['lines.quantity', 'lines.price'] }),
+    'lines.itemId': field({ needs: ['lines.quantity'] }),
+    'lines.quantity': field(),
+    'lines.price': field(),
+  };
+  const linePaths = (
+    lines: readonly Readonly<Record<string, JsonValue>>[],
+    write: 'create' | 'update' = 'create',
+  ) =>
+    findUnsupported({ lines }, able(FIELDS), write).map(
+      ({ path, message }) => `${path}: ${message}`,
+    );
+
+  it('may not be written beside a field that excludes them', () => {
+    expect(
+      linePaths([
+        { accountId: '1' },
+        { accountId: '1', quantity: '2', price: '3' },
+      ]),
+    ).toEqual([
+      'lines.1.quantity: This connection cannot write this field together with accountId.',
+      'lines.1.price: This connection cannot write this field together with accountId.',
+    ]);
+  });
+
+  it('must be written beside a field that needs them', () => {
+    expect(
+      linePaths([{ itemId: '1', quantity: '2' }, { itemId: '1' }]),
+    ).toEqual([
+      'lines.1.quantity: This connection needs this field together with itemId.',
+    ]);
+  });
+
+  it('are checked in a change too, apart from what a change leaves out', () => {
+    expect(
+      linePaths([{ accountId: '1', quantity: '2' }, { itemId: '1' }], 'update'),
+    ).toEqual([
+      'lines.0.quantity: This connection cannot write this field together with accountId.',
+    ]);
+  });
+
+  it('say nothing about a field that is not written', () => {
+    expect(linePaths([{ quantity: '2', price: '3' }])).toEqual([]);
+  });
+
+  it('are a valid part of the capabilities', () => {
+    expect(ObjectCapabilities.parse(able(FIELDS))).toEqual(able(FIELDS));
+  });
+});
+
+describe('lists with a limit, and fields that equal another', () => {
+  const FIELDS = {
+    amount: field(),
+    allocations: field({ maxItems: 1 }),
+    'allocations.amount': field({ equals: 'amount' }),
+  };
+  const one = { amount: 5, allocations: [{ amount: 5 }] };
+
+  it('passes a record inside both', () => {
+    expect(paths(one, FIELDS)).toEqual([]);
+  });
+
+  it('refuses a list with more entries, at the path of the list', () => {
+    const input = { ...one, allocations: [{ amount: 5 }, { amount: 5 }] };
+    expect(paths(input, FIELDS)).toEqual(['allocations']);
+  });
+
+  it('refuses a value that differs from the field it equals, at its own path', () => {
+    const input = { ...one, allocations: [{ amount: 4 }] };
+    expect(paths(input, FIELDS)).toEqual(['allocations.0.amount']);
+  });
+
+  it('checks both in an update', () => {
+    const input = { amount: 5, allocations: [{ amount: 4 }, { amount: 5 }] };
+    expect(paths(input, FIELDS, 'update')).toEqual([
+      'allocations',
+      'allocations.0.amount',
+    ]);
+  });
+
+  it('leaves the value to the connector when the change does not name the other field', () => {
+    expect(paths({ allocations: [{ amount: 4 }] }, FIELDS, 'update')).toEqual(
+      [],
+    );
+  });
+
+  it('are a valid part of the capabilities', () => {
+    expect(ObjectCapabilities.parse(able(FIELDS))).toEqual(able(FIELDS));
   });
 });
