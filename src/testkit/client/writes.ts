@@ -250,7 +250,8 @@ function checkUse({ session, type, table }: Subject): void {
   );
   for (const one of writes) {
     const missed = Object.keys(table.fields).filter(
-      field => canWrite(table, field, one) && !session.isUsed(one, type, field),
+      field =>
+        canWrite(table.fields, field, one) && !session.isUsed(one, type, field),
     );
     for (const field of missed) {
       session.findings.add(

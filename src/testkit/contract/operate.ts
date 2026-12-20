@@ -19,7 +19,8 @@ const AnObject = z.looseObject({});
 /** What a call gave: a record, a page, or nothing. */
 export type Outcome = Result<object | undefined>;
 
-const inputOf = ({ input }: Fixture): object =>
+/** The input of a fixture, or no fields when it has none. */
+export const inputOf = ({ input }: Fixture): object =>
   AnObject.safeParse(input).data ?? {};
 
 const nothing = (answer: Result<void>): Outcome =>

@@ -146,6 +146,25 @@ const forgetful = (adapter: Adapter): Adapter => {
       };
 };
 
+/** Leaves the email out of a contact that it creates. */
+const mute = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const create = contact?.create?.bind(contact);
+  return contact === undefined || create === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            create: async (ctx, { email: _email, ...rest }) =>
+              await create(ctx, rest),
+          },
+        },
+      };
+};
+
 describe('the connector contract suite', () => {
   it('finds no fault in a connector that keeps the contract', async () => {
     const faults = await runConnectorContract({
@@ -220,6 +239,26 @@ describe('the connector contract suite on faults', () => {
           'After a 401 it must refresh once and send the request one more time. It refreshes 1 times and sends the request 1 times in all.',
       },
       {
+        path: 'fixtures/v1/contact',
+        message:
+          'No fixture fills these fields, which the table declares readable: createdAt, updatedAt, companyName, firstName, lastName, email, phone, website, taxNumber, currency, addresses.kind, addresses.line1, addresses.line2, addresses.line3, addresses.city, addresses.region, addresses.postalCode, addresses.country, addresses.countryCode.',
+      },
+      {
+        path: 'fixtures/v1/contact/numbered.json',
+        message:
+          'It fills these fields, which the table declares unreadable: accountNumber.',
+      },
+      {
+        path: 'fixtures/v1/invoice',
+        message:
+          'No fixture fills these fields, which the table declares readable: createdAt, updatedAt, number, exchangeRate, reference, memo, lines.id, lines.description, lines.quantity, lines.unitPrice, lines.discountPercent, lines.taxAmount.',
+      },
+      {
+        path: 'fixtures/v1/contact',
+        message:
+          'No `create` fixture writes these fields, which the table declares writable: companyName, firstName, lastName, email, phone, website, taxNumber, currency, addresses.kind, addresses.line1, addresses.line2, addresses.line3, addresses.city, addresses.region, addresses.postalCode, addresses.country, addresses.countryCode.',
+      },
+      {
         path: 'fixtures/v1/contact/late.json',
         message:
           'It must wait 3000 ms before it sends the request again, and it waits 2000, 2000, 2000 ms.',
@@ -286,6 +325,26 @@ describe('the connector contract suite on faults', () => {
     ]);
   });
 
+  it('gives a field that a write leaves out of its requests', async () => {
+    const faults = await runConnectorContract({
+      module: { muteBooks: changed(mute) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/created.json',
+        message:
+          'No request it sends has the body in `request`. It sends: {"name":"Ada","is_customer":true,"is_vendor":false,"company_name":"Ada and Sons","first_name":"Ada","last_name":"Lovelace","phone":"555-0100","website":"https://example.test","tax_number":"TX-1","currency":"EUR","addresses":[{"kind":"billing","line1":"1 Main Street","line2":"Unit 2","line3":"Back door","city":"Cork","region":"Munster","postal_code":"T12","country":"Ireland","country_code":"IE"}]}.',
+      },
+      {
+        path: 'fixtures/v1/contact/created.json',
+        message:
+          'The requests it sends stay the same when these fields change: email.',
+      },
+    ]);
+  });
+
   it('gives each case as a fault when connect fails', async () => {
     const faults = await runConnectorContract({
       module: { unfitBooks: changed(unfit) },
@@ -294,6 +353,18 @@ describe('the connector contract suite on faults', () => {
     });
     expect(faults).toContainEqual({
       path: 'fixtures/v1/contact/wrong-code.json',
+      message: 'connect gives response_invalid.',
+    });
+  });
+
+  it('gives each case as a fault when connect fails, though a company fixture maps', async () => {
+    const faults = await runConnectorContract({
+      module: { unfitBooks: changed(unfit) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toContainEqual({
+      path: 'fixtures/v1/contact/created.json',
       message: 'connect gives response_invalid.',
     });
   });

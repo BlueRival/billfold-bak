@@ -112,7 +112,7 @@ async function checkFields(subject: Subject, trials: Trials): Promise<void> {
   const { table } = subject;
   const { write } = trials;
   const isOpen = (field: string): boolean =>
-    field === '' || canWrite(table, field, write);
+    field === '' || canWrite(table.fields, field, write);
   const unlisted = Object.keys(table.fields).filter(
     field => !isOpen(field) && isOpen(parentOf(field)),
   );
@@ -133,7 +133,7 @@ async function checkLengths(subject: Subject, trials: Trials): Promise<void> {
     const sample = sampleWith(trials, field);
     if (
       maxLength !== undefined &&
-      canWrite(table, field, write) &&
+      canWrite(table.fields, field, write) &&
       sample !== undefined
     ) {
       const long = 'x'.repeat(maxLength + 1);
@@ -166,7 +166,8 @@ async function checkCurrency(subject: Subject, trials: Trials): Promise<void> {
   const field = 'currency';
   const sample = sampleWith(trials, field);
   const isHomeOnly =
-    session.can.currencies === 'home_only' && canWrite(table, field, 'create');
+    session.can.currencies === 'home_only' &&
+    canWrite(table.fields, field, 'create');
   if (isHomeOnly && sample !== undefined) {
     const foreign = session.kit.home === 'EUR' ? 'USD' : 'EUR';
     const record = { ...keep(sample, table, 'create'), currency: foreign };

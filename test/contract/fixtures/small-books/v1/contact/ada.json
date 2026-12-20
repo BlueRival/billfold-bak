@@ -6,11 +6,33 @@
     "headers": {},
     "body": {
       "id": "7",
+      "createdAt": "2026-01-05T10:00:00Z",
+      "updatedAt": "2026-01-06T10:00:00Z",
       "status": "active",
       "name": "Ada",
       "is_customer": true,
       "is_vendor": false,
-      "addresses": []
+      "company_name": "Ada and Sons",
+      "first_name": "Ada",
+      "last_name": "Lovelace",
+      "email": "ada@example.test",
+      "phone": "555-0100",
+      "website": "https://example.test",
+      "tax_number": "TX-1",
+      "currency": "EUR",
+      "addresses": [
+        {
+          "kind": "billing",
+          "line1": "1 Main Street",
+          "line2": "Unit 2",
+          "line3": "Back door",
+          "city": "Cork",
+          "region": "Munster",
+          "postal_code": "T12",
+          "country": "Ireland",
+          "country_code": "IE"
+        }
+      ]
     }
   }
 }

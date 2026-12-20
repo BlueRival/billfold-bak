@@ -9,8 +9,9 @@ import { pathOf, renewAnyway, textOf } from './answers';
 import type { Subject } from './answers';
 import { onHandle } from './drive';
 import { isSuccess, parseJson } from './fixtures';
-import type { Case } from './fixtures';
+import type { Case, Fixture, FixtureObject } from './fixtures';
 import { operate } from './operate';
+import type { Outcome } from './operate';
 
 const WRITES: ReadonlySet<Operation> = new Set([
   'create',
@@ -28,14 +29,21 @@ function sameBody(recorded: JsonValue, body: string): boolean {
   return sent.ok && isDeepStrictEqual(sent.value, recorded);
 }
 
-/** The body of each request that a call with the case's answer sends. */
-async function bodiesOf(
+/** What a call with a fixture's answer gives, and the body of each request it sends. */
+export interface Sent {
+  readonly outcome: Outcome;
+  readonly bodies: readonly string[];
+}
+
+/** Calls the operation of a fixture on its object, with its answer to every request. */
+export async function send(
   subject: Subject,
-  one: Case,
-): Promise<readonly string[]> {
+  object: FixtureObject,
+  fixture: Fixture,
+): Promise<Sent> {
   const bodies: string[] = [];
-  const { response } = one.fixture;
-  await onHandle(
+  const { response } = fixture;
+  const done = await onHandle(
     {
       ...subject,
       answer: request => {
@@ -44,13 +52,13 @@ async function bodiesOf(
       },
       refresh: renewAnyway,
     },
-    async books => await operate(books, one.object, one.fixture),
+    async books => await operate(books, object, fixture),
   );
-  return bodies;
+  return { outcome: done.ok ? done.value : done, bodies };
 }
 
 /** Calls a write with its answer, and looks for the recorded body among the requests. */
-export async function checkRequest(
+async function checkRequest(
   subject: Subject,
   one: Case,
 ): Promise<readonly Issue[]> {
@@ -68,7 +76,7 @@ export async function checkRequest(
       },
     ];
   }
-  const bodies = await bodiesOf(subject, one);
+  const { bodies } = await send(subject, one.object, one.fixture);
   return bodies.some(body => sameBody(request, body))
     ? []
     : [
@@ -77,4 +85,17 @@ export async function checkRequest(
           message: `No request it sends has the body in \`request\`. It sends: ${bodies.map(body => (body === '' ? 'no body' : body)).join('; ')}.`,
         },
       ];
+}
+
+/** Check 4, on each case of one adapter. */
+export async function checkRequests(
+  subject: Subject,
+  cases: readonly Case[],
+): Promise<readonly Issue[]> {
+  const found = await Promise.all(
+    cases
+      .filter(({ adapterId }) => adapterId === subject.adapter.id)
+      .map(async one => await checkRequest(subject, one)),
+  );
+  return found.flat();
 }

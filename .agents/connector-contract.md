@@ -311,14 +311,19 @@ adapter. It runs `checkConnector`, and then, for each adapter and each declared 
    fixture's answer.
 6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
    by at least one fixture. No fixture fills a field declared unreadable.
-   The suite looks at each object of an adapter that has a fixture with a success answer. Every field the table declares
-   readable must have a value in what one of those fixtures gives, and no fixture may give a value in a field the table
-   declares unreadable. For each operation `create` and `update` with such a fixture, every field without fields of its
+   The suite looks at each object of an adapter that has a fixture of `get`, `list`, `create`, `update` or `void` with a
+   success answer; `delete` and `list_deleted` give no fields of the object. Every field without fields of its own that
+   the table declares readable must have a value in what one of those fixtures gives, and no fixture may give a value in
+   a field the table declares unreadable. `null` and an empty list are not values. For each operation `create` and `update` with such a fixture, every field without fields of its
    own that the table declares writable for the operation must have a value in the `input` of one of them. In each such
    fixture, the suite changes each of those values alone and checks that the requests it sends change. It changes a
    boolean to the other one, a number by one, and a text to another of the values the table lists for the field, else
    another value of its enum, else by moving its last letter or digit one step up, or one step down when the handle
    refuses that. A value that the handle refuses in every changed form is not checked.
+
+In checks 1, 4, 6 and 9, a handle that reads the company, as a write does for its home currency, is given without a
+request what the adapter's first `company` fixture of `get` with a success answer gives, since the answer of the
+fixture under test is not a company. The `company` fixtures themselves, and check 5, run on the adapter as it is.
 7. The connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the functions and
    the handle return. For `session` and `credentials`, which are opaque, the host's documentation says not to read them.
 8. Adapters given fixtures of the same record return the same id for it.

@@ -6,14 +6,17 @@ import { checkConnector } from '../../runtime/check-connector';
 import type { Issue } from '../../runtime/enforce';
 import { checkAnswer } from './answers';
 import type { Subject } from './answers';
+import { withCompany } from './company';
 import { checkDelay } from './delay';
 import { checkConfigure } from './configure';
 import { connectorOf } from './exports';
 import { loadFixtures } from './fixtures';
 import type { Case, Fixtures } from './fixtures';
 import { checkPages } from './pages';
+import { checkReads } from './reads';
 import { checkRefresh } from './refresh';
-import { checkRequest } from './request';
+import { checkRequests } from './request';
+import { checkWrites } from './writes';
 
 export interface ConnectorContractSetup {
   /** The namespace of the connector package, as `import()` gives it. */
@@ -32,20 +35,43 @@ interface Configured {
 
 type CaseCheck = (subject: Subject, one: Case) => Promise<readonly Issue[]>;
 
-/** Runs a check on each case, with the adapter that its folder names. */
-async function eachCase(
+/** Each adapter, with the company that its fixtures give. */
+async function subjectsOf(
   { connector, options, configured }: Configured,
+  cases: readonly Case[],
+): Promise<readonly Subject[]> {
+  return await Promise.all(
+    configured.adapters.map(
+      async adapter =>
+        await withCompany({ connector, options, configured, adapter }, cases),
+    ),
+  );
+}
+
+/**
+ * Runs a check on each case, with the adapter that its folder names. A company fixture is
+ * checked on the adapter as it is, so its own answer gives the company.
+ */
+async function eachCase(
+  subject: Configured,
   cases: readonly Case[],
   check: CaseCheck,
 ): Promise<readonly Issue[]> {
+  const subjects = await subjectsOf(subject, cases);
   const found = await Promise.all(
     cases.map(async one => {
-      const adapter = configured.adapters.find(
+      const index = subject.configured.adapters.findIndex(
         ({ id }) => id === one.adapterId,
       );
-      return adapter === undefined
-        ? []
-        : await check({ connector, options, configured, adapter }, one);
+      const adapter = subject.configured.adapters[index];
+      const known = subjects[index];
+      if (adapter === undefined || known === undefined) {
+        return [];
+      }
+      return await check(
+        one.object === 'company' ? { ...subject, adapter } : known,
+        one,
+      );
     }),
   );
   return found.flat();
@@ -75,22 +101,20 @@ type AdapterCheck = (
 
 /** Runs a check on each adapter, with every case. */
 async function eachAdapter(
-  { connector, options, configured }: Configured,
+  subject: Configured,
   cases: readonly Case[],
   check: AdapterCheck,
 ): Promise<readonly Issue[]> {
+  const subjects = await subjectsOf(subject, cases);
   const found = await Promise.all(
-    configured.adapters.map(
-      async adapter =>
-        await check({ connector, options, configured, adapter }, cases),
-    ),
+    subjects.map(async known => await check(known, cases)),
   );
   return found.flat();
 }
 
-/** Check 5, on each adapter. */
+/** Check 5, on each adapter as it is, since a refresh is about the requests it sends. */
 async function checkRefreshes(
-  subject: Configured,
+  { connector, options, configured }: Configured,
   { cases, auth }: Fixtures,
 ): Promise<readonly Issue[]> {
   const { refresh } = auth;
@@ -101,11 +125,18 @@ async function checkRefreshes(
           message: 'Check 5 needs this fixture.',
         },
       ]
-    : await eachAdapter(
-        subject,
-        cases,
-        async (one, all) => await checkRefresh(one, all, refresh),
-      );
+    : (
+        await Promise.all(
+          configured.adapters.map(
+            async adapter =>
+              await checkRefresh(
+                { connector, options, configured, adapter },
+                cases,
+                refresh,
+              ),
+          ),
+        )
+      ).flat();
 }
 
 /** The checks that call the adapters with the fixtures, in the order of their faults. */
@@ -118,8 +149,10 @@ async function checkCases(
     ...(await eachCase(subject, cases, checkAnswer)),
     ...strangers(subject, cases),
     ...(await eachAdapter(subject, cases, checkPages)),
-    ...(await eachCase(subject, cases, checkRequest)),
+    ...(await eachAdapter(subject, cases, checkRequests)),
     ...(await checkRefreshes(subject, loaded)),
+    ...(await eachAdapter(subject, cases, checkReads)),
+    ...(await eachAdapter(subject, cases, checkWrites)),
     ...(await eachCase(subject, cases, checkDelay)),
   ];
 }
