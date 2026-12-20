@@ -258,6 +258,24 @@ describe('a call', () => {
     expect(sent).toStrictEqual([]);
   });
 
+  test('stops when the signal of the host aborts, and sends nothing when it already has', async () => {
+    const { caller, sent } = await ready();
+    const stop = new AbortController();
+    const seen: AbortSignal[] = [];
+    const work = async (place: Place) => {
+      seen.push(place.ctx.signal);
+      return await send(place.ctx, place.adapter.id);
+    };
+    const { signal } = stop;
+    expect(await caller.run({ ...call(work), signal })).toStrictEqual(ok('v2'));
+    stop.abort();
+    expect(seen.map(one => one.aborted)).toStrictEqual([true]);
+    expect(await caller.run({ ...call(work), signal })).toStrictEqual(
+      err(createError('aborted', { operation: 'x.list' })),
+    );
+    expect([sent.length, seen.length]).toStrictEqual([1, 1]);
+  });
+
   test('turns what a connector throws into an error', async () => {
     const { caller } = await ready();
     expect(await caller.run(call(fail))).toStrictEqual(

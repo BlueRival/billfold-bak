@@ -18,6 +18,8 @@ export interface Line {
   readonly limits: readonly Limit[];
   /** The signal of the caller. */
   readonly signal: AbortSignal;
+  /** How long a request that sets no time of its own may take. */
+  readonly timeoutMs?: number | undefined;
 }
 
 /** Why no response came. */
@@ -112,7 +114,10 @@ export async function sendOnce(
   // Made out here, so that a mistake in the request is not taken for a network failure.
   const url = toUrl(request);
   const init = toInit(request, token);
-  const deadline = startDeadline(line.clock, request.timeoutMs ?? TIMEOUT_MS);
+  const deadline = startDeadline(
+    line.clock,
+    request.timeoutMs ?? line.timeoutMs ?? TIMEOUT_MS,
+  );
   const signal = AbortSignal.any([line.signal, deadline.signal]);
   try {
     return await exchange(line, url, { ...init, signal });

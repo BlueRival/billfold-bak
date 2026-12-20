@@ -24,15 +24,131 @@ Default limits below are starting values in each adapter. The `limits` argument 
   `vendor:<id>`.
 - Objects: Account, Customer, Vendor, Item, TaxCode/TaxRate (read), Class, Department (tracking, read), Invoice,
   CreditMemo, Payment, Bill, VendorCredit, BillPayment, JournalEntry.
+- Kinds with no unified equivalent, left out of lists and `not_found` on `get` (decided on #7): Non-Posting accounts
+  (any AccountType the account map does not name), and items of the types Category, Group, Bundle, Other Charge,
+  Discount and any other type than Inventory, NonInventory and Service.
 - Sync: queries filter on `MetaData.LastUpdatedTime` (`reliable`). Deletes from Change Data Capture, which reaches
   back 30 days: `deletedWithinDays: 30`.
+- Settled 2026-12-20 by sandbox calls: an Account's shown `LastUpdatedTime` can be up to a second later than the time
+  the filter compares. `>=` with the shown time leaves the account out; `=` and `>=` half a second earlier find it.
+  Customer, Vendor, Item, Invoice, Bill, JournalEntry and Payment are found by `>=` with their shown time. Every list
+  asks from one second before `modifiedSince` and drops the records shown as changed before it.
+- Payments used for journal entries (decided on #7): a Payment or BillPayment line can link a JournalEntry. Settled by
+  sandbox calls on 2026-12-20: the line's Amount is positive whichever way the entry moved the balance (a payment of 30
+  for an entry charging the customer 50 and one crediting 20 left nothing unapplied). So the connector reads the linked
+  entries (`select * from JournalEntry where Id in (...)`) and their accounts, and signs each allocation by the net of
+  the entry's lines for that contact on Accounts Receivable (debit adds) or Accounts Payable (credit adds). An entry
+  that cannot be read, or whose net for the contact is zero, makes the record `response_invalid`.
+- Unsettled: how many values an `IN` list may hold; the query page states no limit. The connector asks for 100 ids at
+  a time.
+- Tax rates: a unified tax rate is a TaxCode, because lines and items name a TaxCode. Its `ratePercent` is the exact
+  decimal sum of the `RateValue` of each TaxRate the code names. The code that is not taxable (NON) is 0 percent.
+  `appliesTo` says which of the sales and purchase rate lists have rates. A code is left out when it has no rates
+  (TAX and the other pseudo codes), when its sales and purchase rates differ, when it names a rate that has no value,
+  or when a rate is charged other than on the amount: the TaxCode page and the XSD do not say how `TaxOnTax` and
+  `TaxOnAmountPlusTax` compound. `modifiedSince` is `none`, because a change to a TaxRate does not change the code.
+- Settled by sandbox calls on 2026-12-20: only `select * from TaxCode` with no filter answers with the pseudo codes
+  TAX, NON and CustomSalesTax; any `WHERE` leaves them out. The TaxCode query ignores `MAXRESULTS`, so a list is one
+  page. `where Active = false` answers with the inactive codes. `GET taxcode/NON` and `taxcode/TAX` answer fault
+  2030, so a read of one code reads the list. An `IN` list naming NON or TAX answers fault 2090. Every rate list is
+  an object `{TaxRateDetail: [...]}`.
+- Unsettled: whether the plain TaxCode query ever answers with inactive codes (the connector filters them by
+  `Active` either way), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (settled only by a company with such a
+  code; until then those codes are left out).
+- Tax rates of lines and items: a line's `TaxCodeRef` is its `taxRateId`. On a US line it is TAX or NON, and TAX
+  stands for the document's `TxnTaxDetail.TxnTaxCodeRef` (the XSD: the US model has "a single tax code for the entire
+  transaction"); a TAX line of a document without one has no tax rate. An item's `SalesTaxCodeRef` and
+  `PurchaseTaxCodeRef` are its side's `taxRateId`, apart from TAX. A US item names neither; one that is not `Taxable`
+  has the sales tax rate NON. Journal lines carry `TaxCodeRef` only outside the US and Canada (the XSD). An account's
+  `TaxCodeRef` is QuickBooks Desktop only (Product: QBW), so `taxRateId` is not read for accounts.
+- Settled by sandbox calls on 2026-12-20 (a US company): lines name only TAX or NON; invoices and estimates carry
+  `TxnTaxCodeRef` on most TAX documents; bills, expenses and vendor credits are all NON; journal lines, items and
+  accounts carry no tax code. Of the sales lines of items that are not `Taxable`, 31 were NON and 7 TAX, so `Taxable`
+  is the item's default, not a rule for its lines.
+- Unsettled until a company outside the US is available: the codes items, lines and journal lines name there.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
   computed cross-check.
 - Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
   changes anything the connector reads or writes.
-- Unsettled: the error code returned for a stale `SyncToken` (believed 5010); exact concurrency limit.
+- Settled by sandbox calls on 2026-12-20: a stale `SyncToken` answers 400 with Fault code 5010 (`conflict`); a missing
+  object answers 400 with code 610 (`not_found`); `CompanyInfo.Country` is a two-letter code and `DefaultTimeZone` an
+  IANA name. A 429 can carry a second, lower-case body form (`fault.error[].code` 3001).
+- Deleted transactions: one cdc request per entity. An answer that may have been cut at the documented 1000 cap
+  (totalCount above what it holds, or no totalCount and 1000 records) is refused with `response_invalid`, never passed
+  on as complete.
+- Unsettled: the exact concurrency limit (the sandbox answered about 6 parallel calls and refused the rest with 429;
+  the developer page gives 10); what a 403 under load means (seen once, body not captured).
+- Ledger lines: from the General Ledger report, accrual basis, one calendar month per request (the docs state no row
+  limit and no paging for reports); the cursor holds the first day of the next month. A line is in the home currency
+  (`amount` equals `homeAmount`) and `tracking` is empty: `tracking` is listed as not readable. The report has no
+  posting id, so a line's id is built from transaction type, transaction id, account, side and amount, with a count
+  for equal postings. The source type is read from the display text of the transaction type; any other text is
+  `other`. Unsettled: foreign currency amounts in a multicurrency company; the tracking columns in a company with
+  classes or locations; whether the transaction type text is translated.
+- Account writes (sandbox calls, 2026-12-20): every write sends a new `requestid`, so a retry returns the first answer
+  and never writes twice; writes are `retrySafe`. Create sends Name and AccountType; `current_asset` is sent with the
+  sub type `OtherCurrentAssets` and `inventory` with `Inventory`, so the account reads back as the type written.
+  `fixed_asset` is sent with `OtherFixedAssets` and `equity` with `OwnersEquity` (sandbox, 2026-12-19): without a
+  sub type, QuickBooks refuses a Fixed Asset (6000, "unable to parse") and gives an Equity account a sub type that a
+  company may have only once (6000). The other types take Intuit's default, which the sandbox accepted for each.
+  Update is a sparse update at the expected version, or at the SyncToken read just before it. `type` is written on
+  create only: a sparse update that sends a type alone is answered 200 and ignored, and a type changes only with a
+  sub type to match. `currency` is not writable (CurrencyRef is read only; on create it is ignored without an error).
+  Fault 6240 (duplicate name) is `rejected`/`duplicate_name`; 6000 (business rule, for example a duplicate AcctNum or a
+  parent of another type), 2180 (a colon in the name) and 2050 (text too long) are `rejected`/`other`.
+- Unsettled for account writes: a sub-account whose type differs from its parent's is refused (6000), so a host must
+  give the parent's type; fault 2010 ("invalid or unsupported
+  property") came back for a missing parent and for deactivating one sub-account, and stays `internal`.
+- Fault fields (#7 item 5): a refusal names its field in `element`, by the QuickBooks name (seen in the sandbox: Name,
+  AcctNum, ParentRef.value, DisplayName, PrimaryEmailAddr). Each writable entity has a table from that name to the
+  unified path, built from the same list that writes the body, and the error's `issues` carry that path. An element
+  the table does not hold, or an empty one, gives no path. Address fields have no entry, because the element does not
+  say which address of the list it was.
+- Contact writes (sandbox calls, 2026-12-20): create posts a Customer when `isCustomer` is true, else a Vendor. name,
+  companyName, firstName, lastName, email, phone and website are written on create and update (DisplayName, CompanyName,
+  GivenName, FamilyName, PrimaryEmailAddr.Address, PrimaryPhone.FreeFormNumber, WebAddr.URI). Addresses are written on
+  create only: a billing address as BillAddr, a shipping address as ShipAddr. A vendor has no ShipAddr and one sent is
+  dropped without an error, so the connector refuses a vendor's shipping address, and a second address of one kind,
+  with `unsupported` on `addresses.<n>.kind`. Update is a sparse update. Faults: 6240 (a name another customer, vendor
+  or employee has) is `rejected`/`duplicate_name`; 2040 (a colon in the name) and 2210 (an email address without @ and
+  a dot) are `rejected`/`other`. A stale SyncToken on a vendor answers 400 with an empty code and a message that starts
+  with `StaleObjectError`; it is `conflict`.
+- Unsettled for contact writes: changing addresses on update (an address sent replaces the whole address, and an
+  address cannot be removed: `ShipAddr: null` is ignored and `{}` leaves the old Id and Line1); whether the vendor's
+  AcctNum and TaxIdentifier become `accountNumber` and `taxNumber`; whether to send CurrencyRef on create in a
+  multicurrency company (it cannot change after it is set).
+
+- Sandbox findings of 2026-12-19 (#7, #43, #45):
+  - Change Data Capture leaves out a change made in the second `changedSince` names, so the connector sends it one
+    second early.
+  - A transaction delete does not check the SyncToken. The connector reads the record first, which also answers
+    `not_found` (fault 610) before anything is sent. Transactions therefore have no optimistic concurrency on delete.
+  - Without multicurrency, a transaction sent in another currency or at another rate is saved in the home currency
+    with no rate and no error, and a rate of 1 reads back as nothing. Inspection lists the home currency only and
+    `exchangeRate` as not writable.
+  - A company over its plan's account limit answers fault -11283 on an account create.
+  - `AccountingInfoPrefs` (class and location tracking) is sent only by companies on the Plus plan.
+    Unsettled: what a company with only one of the two tracking preferences on sends; the connector treats each on
+    its own.
+  - An invoice line sent without an item is saved with item 1. So a sales line requires an item, and the testkit
+    gives line 1 an item when a line account cannot be written.
+  - A document created with no tax code and zero tax reads back as tax mode `none`.
+  - DocNumber and PaymentRefNum hold 21 characters; 22 is fault 6000 on a payment and 2050 on a document. PrivateNote
+    holds 4000.
+  - Fault 6270: an inventory item on a line dated before the item starts counting. Fault 6520: an inventory item line
+    on a bill without a quantity. Fault 6430: an account of the wrong type for a payment (an expense account to
+    deposit to, or to pay a check from). All three are `rejected`/`other`.
+  - An item with a cost and no expense account is fault 6000 on a bill, so such an item has no purchase side.
+  - A payment or bill payment line for more than the document still owes is cut to the balance with no error, and the
+    rest is left unapplied. The connector reads each document's balance first and refuses `over_allocated`, counting
+    earlier lines for the same document.
+  - A bill payment with no lines is fault 2020; the connector refuses it before sending.
+  - A bill payment of PayType Check accepts a credit card account and stores it. The connector chooses PayType from
+    the account's type: a credit card account pays by credit card, any other account by check.
+  - Payments and bill payments are created posted. A line pays an invoice or a bill; credits, vendor credits and
+    journal entries as allocations are not written yet (#19).
 
 ## 2. Xero (`xero`)
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkConnector } from '../../src/runtime/check-connector';
+import { checkConfigure } from '../../src/testkit/contract/configure';
 import { fullBooks, smallBooks } from '../fake/connectors';
 import { unwrap } from '../fake/host';
 
@@ -26,6 +27,7 @@ describe('the fake accounting systems', () => {
   ])('describe themselves without a fault: %s', (_name, make) => {
     const { connector, options } = make().target;
     expect(checkConnector(connector, options)).toEqual([]);
+    expect(checkConfigure(connector, options)).toEqual([]);
   });
 
   it('keep what is written, and work out the rest', async () => {

@@ -1,0 +1,5 @@
+{
+  "source": "test/fake/connectors.ts",
+  "response": { "status": 400, "headers": {}, "body": { "code": "E-400" } },
+  "expected": { "code": "internal", "retryable": false }
+}

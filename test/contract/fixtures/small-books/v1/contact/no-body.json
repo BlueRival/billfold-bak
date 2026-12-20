@@ -1,0 +1,6 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": { "status": 500, "headers": {}, "body": "" },
+  "expected": { "code": "internal", "retryable": false }
+}

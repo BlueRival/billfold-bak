@@ -79,6 +79,7 @@ function setup({
   served,
 }: Parts) {
   const operations: string[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
   const logger = mockLogger();
   const objects = { contact: { ...ENTRY, ...entry }, ledger_line: ENTRY };
   const adapter: Adapter = fakeAdapter({
@@ -92,6 +93,7 @@ function setup({
     services: resolveServices({ logger, clock: new FakeClock() }),
     run: async <T>(call: Call<T>) => {
       operations.push(call.operation);
+      signals.push(call.signal);
       const planned = call.plan(capabilities);
       if (!planned.ok) {
         return planned;
@@ -109,6 +111,7 @@ function setup({
   };
   return {
     operations,
+    signals,
     logger,
     contacts: createRecords(caller, 'contact', home),
     ledgerLines: createLedger(caller),
@@ -198,6 +201,27 @@ describe('records', () => {
       'contact.void',
       'contact.delete',
       'contact.list_deleted',
+    ]);
+  });
+
+  test('each operation gives its call the signal of the host, and the handler only the rest', async () => {
+    const { calls, handler } = recorder();
+    const { contacts, signals } = setup({ handler });
+    const { signal } = new AbortController();
+    const since = '2025-12-31T00:00:00Z';
+    const options = { expectedVersion: '1', signal };
+    await contacts.list({}, { signal });
+    await collect(contacts.all({}, { signal }));
+    await contacts.get('c1', { signal });
+    await contacts.create(NEW, { signal });
+    await contacts.update('c1', { name: 'B' }, options);
+    await contacts.void('c1', { signal });
+    await contacts.delete('c1', options);
+    await contacts.listDeleted({ since }, { signal });
+    expect(signals.every(one => one === signal)).toBe(true);
+    expect([signals.length, calls.at(-2)?.at(-1)]).toStrictEqual([
+      9,
+      { expectedVersion: '1' },
     ]);
   });
 
@@ -351,6 +375,16 @@ describe('ledger lines', () => {
     expect(await ledgerLines.list(QUERY)).toStrictEqual(
       err(createError('unsupported')),
     );
+  });
+
+  test('give their calls the signal of the host', async () => {
+    const { ledgerLines, signals } = setup({
+      ledger: { list: async () => await Promise.resolve(ok({ items: [] })) },
+    });
+    const { signal } = new AbortController();
+    await ledgerLines.list(QUERY, { signal });
+    await collect(ledgerLines.all(QUERY, { signal }));
+    expect(signals).toStrictEqual([signal, signal]);
   });
 
   test('are not supported without a handler', async () => {

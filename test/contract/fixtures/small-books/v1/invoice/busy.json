@@ -1,0 +1,6 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": { "status": 503, "headers": {}, "body": { "code": "E-BUSY" } },
+  "expected": { "code": "unavailable", "retryable": true }
+}
