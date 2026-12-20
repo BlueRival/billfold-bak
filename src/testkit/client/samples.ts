@@ -99,7 +99,18 @@ const PLACE = {
   countryCode: 'US',
 } as const;
 
-const contacts: readonly Make[] = ROLES.map(roles => kit => {
+// A connection that cannot give a new contact any of these roles writes one with neither.
+const NO_ROLE = { isCustomer: false, isVendor: false } as const;
+
+/** The roles that the connection can write, or none when it can write none of them. */
+function rolesOf(kit: Kit, roles: (typeof ROLES)[number]) {
+  const can = (field: 'isCustomer' | 'isVendor') =>
+    kit.allowed({ type: 'contact', field }, [String(roles[field])]).length > 0;
+  return can('isCustomer') && can('isVendor') ? roles : NO_ROLE;
+}
+
+const contacts: readonly Make[] = ROLES.map(wanted => kit => {
+  const roles = rolesOf(kit, wanted);
   const label = kit.label();
   const kinds = kit.allowed(
     { type: 'contact', field: 'addresses.kind', record: roles },
@@ -259,9 +270,10 @@ function linesOf(asked: Asked, taxMode: string) {
   ];
 }
 
-/** The contact that something is sold to or bought from. */
+/** The contact that something is sold to or bought from: any contact where none has the role. */
 const contactFor = (kit: Kit, deal: Deal) =>
-  kit.find('contact', one => one[DEALS[deal].role] === true)?.['id'];
+  (kit.find('contact', one => one[DEALS[deal].role] === true) ??
+    kit.find('contact'))?.['id'];
 
 /** The contact of a document. A credit goes to the contact of the document that it pays. */
 function contactOf({ kit, label, type }: Asked, post: boolean) {

@@ -351,6 +351,27 @@ const COMPANY = {
 
 /** A product that can do everything, with two versions of its API. */
 export function fullBooks(): FakeSystem {
+  return everything({});
+}
+
+// A new contact has no role: it takes its roles from the documents it is on.
+const NO_ROLE = {
+  read: true,
+  create: 'required',
+  update: 'unsupported',
+  values: ['false'],
+} as const;
+
+/** The same product, where a contact cannot be given a role. */
+export function rolesFromDocuments(): FakeSystem {
+  return everything({
+    contact: { fields: { isCustomer: NO_ROLE, isVendor: NO_ROLE } },
+  });
+}
+
+function everything(
+  differences: Readonly<Partial<Record<RecordType, Difference>>>,
+): FakeSystem {
   const host = 'https://api.full-books.test';
   const product = {
     host,
@@ -360,7 +381,7 @@ export function fullBooks(): FakeSystem {
       contactRoles: 'combined',
       currencies: 'any',
       objects: {
-        ...entriesOf(FULL),
+        ...entriesOf(FULL, differences),
         ledger_line: entryOf('ledger_line', ['list']),
       },
       reports: {
