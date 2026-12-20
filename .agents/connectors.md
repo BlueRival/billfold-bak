@@ -250,6 +250,26 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - Payments list no deleted records: a deleted payment is read as void.
   - Scopes: `journal_entry` needs `accounting.manualjournals` and `accounting.settings`, because every read also
     reads the Organisation.
+- Native trial balance and profit and loss, decided 2026-12-20 (#87):
+  - Both are read from `Reports/TrialBalance` and `Reports/ProfitAndLoss`, on both bases: `paymentsOnly=true` for
+    cash. The profit and loss also sends `standardLayout=true`, so no custom layout changes its rows.
+  - An account row is a `Row` whose first cell has an attribute with `Id` `account`; its `Value` is the AccountID.
+    Rows without one (Gross Profit, Net Income, totals) are skipped. Empty cells are zero.
+  - Trial balance: the balance is YTD Debit less YTD Credit. Xero folds the net income of every earlier fiscal year
+    into retained earnings and resets income and expense at the fiscal year start, proven on the demo company
+    (retained earnings equalled the earlier year's profit). The connector undoes this as QuickBooks does: it reads
+    the profit and loss from 1970-01-01 to the day before `fiscalYearStart`, adds it back to each account and takes
+    it out of the one `SystemAccount` `RETAINEDEARNINGS` account. Any other number of such accounts is
+    `response_invalid`.
+  - Profit and loss: shown as the statement reads, so the amount of an account of class `REVENUE` is turned to a
+    credit. A period over 365 days is refused by Xero (400, ErrorNumber 10), so the connector reads it in windows of
+    at most 365 days, in order, and adds them up.
+  - Each report also reads the Organisation (home currency) and Accounts (classes, retained earnings), so each needs
+    its report scope and `accounting.settings`; `inspect` leaves out a report whose scopes were not granted.
+  - Unsettled: the 1970-01-01 exception to the 365-day limit is measured, not documented, and is to be confirmed by
+    a live test (#89); transactions dated before 1970 are not in the earlier years; outside the US, the standard
+    layout groups the multi-currency system accounts into one `FXGROUPID` row that is no account, and core refuses
+    such a report as `response_invalid` (#88).
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
