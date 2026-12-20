@@ -82,6 +82,8 @@ interface Paged {
   readonly one: ListCase;
   readonly items: number;
   readonly more: boolean;
+  /** Its fixture says that the page holds every record. */
+  readonly complete: boolean;
 }
 
 /** Walks two pages: the items of both, after two requests, and nothing after them. */
@@ -144,6 +146,7 @@ async function pagedOf(
             one,
             items: page.items.length,
             more: page.nextCursor !== undefined,
+            complete: one.fixture.complete === true,
           },
         ],
   );
@@ -172,11 +175,13 @@ async function checkFirst(
       ];
 }
 
-/** Each object of the adapter with list fixtures, none of whose pages has a next cursor. */
+/** Each object of the adapter with list fixtures, none of whose pages has a next cursor or holds every record. */
 function unpaged(subject: Subject, paged: readonly Paged[]): readonly Issue[] {
   const objects = new Set(paged.map(({ one }) => one.object));
   const firsts = new Set(
-    paged.filter(({ more }) => more).map(({ one }) => one.object),
+    paged
+      .filter(({ more, complete }) => more || complete)
+      .map(({ one }) => one.object),
   );
   return [...objects]
     .filter(object => !firsts.has(object))
@@ -198,5 +203,11 @@ export async function checkPages(
       .filter(({ more }) => more)
       .map(async first => await checkFirst(subject, paged, first)),
   );
-  return [...unpaged(subject, paged), ...found.flat()];
+  const cut = paged
+    .filter(({ more, complete }) => more && complete)
+    .map(({ one }) => ({
+      path: pathOf(one),
+      message: 'A page that holds every record has no next cursor.',
+    }));
+  return [...unpaged(subject, paged), ...cut, ...found.flat()];
 }

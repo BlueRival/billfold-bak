@@ -75,6 +75,31 @@ const named = (adapter: Adapter): Adapter => {
   };
 };
 
+/** Lists contacts, and does nothing else. */
+const listsContacts = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const declared = adapter.capabilities.objects.contact;
+  return {
+    ...adapter,
+    capabilities: {
+      ...adapter.capabilities,
+      objects: declared === undefined ? {} : { contact: declared },
+      reports: {},
+    },
+    objects:
+      contact?.list === undefined
+        ? {}
+        : {
+            contact: {
+              list: async (ctx, query) =>
+                contact.list === undefined
+                  ? err(createError('unsupported'))
+                  : await contact.list(ctx, query),
+            },
+          },
+  };
+};
+
 /** Has no records at all, only the company. */
 const bare = (adapter: Adapter): Adapter => ({
   ...adapter,
@@ -286,6 +311,20 @@ describe('the connector contract suite', () => {
       fixtures: 'test/contract/fixtures/named',
     });
     expect(faults).toEqual([]);
+  });
+
+  it('needs no next cursor of a list whose page holds every record', async () => {
+    const faults = await runConnectorContract({
+      module: { smallBooks: changed(listsContacts) },
+      options,
+      fixtures: 'test/contract/fixtures/complete',
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/cut.json',
+        message: 'A page that holds every record has no next cursor.',
+      },
+    ]);
   });
 
   it('calls every operation that a fixture can name', async () => {

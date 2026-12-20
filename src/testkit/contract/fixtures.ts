@@ -74,6 +74,8 @@ export const Fixture = z
     input: Json.optional(),
     /** The id that get, update, void and delete are called with. */
     id: z.string().min(1).optional(),
+    /** For a list: its page holds every record, because the vendor answers every record in one page. */
+    complete: z.literal(true).optional(),
   })
   .refine(hasExpected, NEEDS_EXPECTED)
   .readonly();
