@@ -28,6 +28,15 @@ const stateOf = (type: RecordType, { post }: Row): Kept['state'] => {
   return isSetup(type) ? 'active' : written;
 };
 
+/** The state of a record after an update: a status archives a setup record, post posts a draft. */
+function stateAfter(old: Kept, changes: Row): Kept['state'] {
+  const { status, post } = changes;
+  if (status === 'active' || status === 'archived') {
+    return status;
+  }
+  return post === undefined ? old.state : stateOf(old.type, changes);
+}
+
 /** The books of one company, in memory. */
 export class FakeBooks {
   readonly #clock: Clock;
@@ -73,11 +82,10 @@ export class FakeBooks {
   }
 
   update(target: Target, changes: Row): Kept | Refusal {
-    const { post } = changes;
     return this.#change(target, old => ({
       ...old,
-      state: post === undefined ? old.state : stateOf(old.type, changes),
-      fields: { ...old.fields, ...omit(changes, 'post') },
+      state: stateAfter(old, changes),
+      fields: { ...old.fields, ...omit(omit(changes, 'post'), 'status') },
     }));
   }
 

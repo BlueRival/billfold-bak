@@ -67,6 +67,28 @@ test.each<readonly [string, Break, string]>([
     'item.update.expectedVersion: It must give conflict, and it works.',
   ],
   [
+    'an archive that does nothing',
+    ({ accounts }) => ({
+      accounts: records(accounts, {
+        update: async (id, { status: _status, ...changes }, options) =>
+          await accounts.update(id, changes, options),
+      }),
+    }),
+    'account.archive.status: The status must be archived.',
+  ],
+  [
+    'a record that cannot be archived',
+    ({ contacts }) => ({
+      contacts: records(contacts, {
+        update: async (id, changes, options) =>
+          changes.status === undefined
+            ? await contacts.update(id, changes, options)
+            : await failed(),
+      }),
+    }),
+    'contact.archive: It must work, and it gives unavailable.',
+  ],
+  [
     'a void that does nothing',
     ({ payments }) => ({
       payments: records(payments, {
@@ -184,4 +206,17 @@ test.each<readonly [string, Break, string]>([
     faults.filter(one => one.startsWith(fault)),
     faults.join('\n'),
   ).not.toEqual([]);
+});
+
+test('takes a refusal to archive a record in use as a right answer', async () => {
+  const inUse = err(createError('rejected', { reason: 'record_in_use' }));
+  const faults = await faultsOf(fullBooks, ({ contacts }) => ({
+    contacts: records(contacts, {
+      update: async (id, changes, options) =>
+        changes.status === undefined
+          ? await contacts.update(id, changes, options)
+          : await Promise.resolve(inUse),
+    }),
+  }));
+  expect(faults).toEqual([]);
 });

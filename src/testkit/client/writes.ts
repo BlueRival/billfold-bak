@@ -8,7 +8,7 @@ import { canWrite, findDifferences, keep, toFields } from './record';
 import type { Fields } from './record';
 import { SAMPLES } from './samples';
 import type { Kit, Make } from './samples';
-import { can, idOf, textIn } from './session';
+import { can, idOf, textIn, versionOf } from './session';
 import type { Subject } from './session';
 
 interface Wanted {
@@ -87,12 +87,6 @@ async function checkWritten(
       checkRead(subject, `${type}.get`, { written, read: again });
     }
   }
-}
-
-/** The option that says which version is changed, where versions are checked. */
-function versionOf({ table }: Subject, record: Fields): object {
-  const { version } = record;
-  return table.optimisticConcurrency ? { expectedVersion: version } : {};
 }
 
 /** A change of every field of a record. A draft is posted at the same time. */
@@ -244,6 +238,10 @@ async function checkDelete(subject: Subject): Promise<void> {
   }
 }
 
+/** The status of a setup record is written when the run ends, by `archiveMade`. */
+const isArchive = (field: string, one: Write): boolean =>
+  field === 'status' && one === 'update';
+
 /** Names each field that can be written and that no sample had a value for. */
 function checkUse({ session, type, table }: Subject): void {
   const writes = (['create', 'update'] as const).filter(one =>
@@ -251,7 +249,10 @@ function checkUse({ session, type, table }: Subject): void {
   );
   for (const one of writes) {
     const missed = Object.keys(table.fields).filter(
-      field => canWrite(table, field, one) && !session.isUsed(one, type, field),
+      field =>
+        canWrite(table, field, one) &&
+        !isArchive(field, one) &&
+        !session.isUsed(one, type, field),
     );
     for (const field of missed) {
       session.findings.add(

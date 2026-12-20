@@ -381,7 +381,9 @@ export const LedgerQuery = z.object({
 
 export const UpdateOptions = z.object({ expectedVersion: z.string().min(1).optional() }).readonly();
 // update(id, changes, options): changes is the create schema made partial. A `lines` array, when given, replaces
-// all lines. Connectors whose vendor needs a full record read, merge and write.
+// all lines. Connectors whose vendor needs a full record read, merge and write. The changes of an account, a contact
+// or an item also take `status: RecordStatus.optional()`: `archived` archives the record and `active` brings it back.
+// A record is created active. Whether a system can archive a type is the `update` of its `status` field capability.
 
 export const DeletedRecord = z.object({ id: RemoteId, deletedAt: Instant.optional() }).readonly();
 

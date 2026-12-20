@@ -3,6 +3,7 @@ import { fullBooks, smallBooks } from '../fake/connectors';
 import { faultsOf, map, records, warmUp } from '../fake/breaks';
 import { createError } from '../../src/model/errors';
 import { err } from '../../src/model/result';
+import { runClientSuite } from '../../src/testkit/client/suite';
 
 beforeAll(warmUp);
 
@@ -51,4 +52,20 @@ test('accounts are put only under an account that the suite made', async () => {
     }),
   }));
   expect([faults, parents.length > 0]).toEqual([[], true]);
+});
+
+test('a run leaves nothing that it made in use', async () => {
+  const { clock, host, server } = fullBooks();
+  const open = async () => await host.open();
+  const issues = await clock.run(runClientSuite({ open }));
+  const left = server.books.all
+    .filter(
+      ({ fields: { name } }) =>
+        typeof name === 'string' && name.startsWith('Billfold test'),
+    )
+    .map(({ type, state }) => `${type} ${state}`);
+  expect([issues, left.length > 0]).toEqual([[], true]);
+  expect(new Set(left)).toEqual(
+    new Set(['account archived', 'contact archived', 'item archived']),
+  );
 });

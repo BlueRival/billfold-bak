@@ -59,7 +59,7 @@ export class Session {
       },
       allowed: (where, values) => this.#allowed(where, values),
       find: (type, fits = everything) => this.known(type).findLast(fits),
-      made: type => this.#made.get(type)?.at(-1),
+      made: type => this.made(type).at(-1),
     };
     this.draftKit = {
       ...this.kit,
@@ -79,6 +79,11 @@ export class Session {
 
   remember(type: RecordType, records: readonly Fields[]): void {
     this.#known.set(type, [...this.known(type), ...records]);
+  }
+
+  /** The records of a type that this run wrote, oldest first. */
+  made(type: RecordType): readonly Fields[] {
+    return this.#made.get(type) ?? [];
   }
 
   /** Remembers a record that this run wrote. */
@@ -147,6 +152,12 @@ export function textIn(record: Fields, name: string): string {
 }
 
 export const idOf = (record: Fields): string => textIn(record, 'id');
+
+/** The option that says which version is changed, where versions are checked. */
+export function versionOf({ table }: Subject, record: Fields): object {
+  const { version } = record;
+  return table.optimisticConcurrency ? { expectedVersion: version } : {};
+}
 
 export const hasLedger = ({ can: { objects } }: Session): boolean =>
   objects.ledger_line?.operations.includes('list') === true;
