@@ -208,11 +208,24 @@ interface Asked {
   readonly type: DocumentType;
 }
 
-function linesOf({ kit, label, type }: Asked, taxMode: string) {
+/**
+ * What each line is for: the first names an account and the second an item. A connection that
+ * cannot write a line's account takes an item on every line.
+ */
+function targetsOf({ kit, type }: Asked) {
   const { deal } = DOCUMENTS[type];
-  const { accountId, taxRateId, percent } = booksFor(kit, deal);
   const side = deal === 'sales' ? 'sales' : 'purchase';
-  const item = kit.find('item', one => one[side] !== undefined);
+  const itemId = kit.find('item', one => one[side] !== undefined)?.['id'];
+  const account = { type, field: 'lines.accountId' };
+  const isWritten = kit.allowed(account, ['1']).length > 0;
+  const { accountId } = booksFor(kit, deal);
+  return { first: isWritten ? { accountId } : { itemId }, itemId };
+}
+
+function linesOf(asked: Asked, taxMode: string) {
+  const { kit, label, type } = asked;
+  const { taxRateId, percent } = booksFor(kit, DOCUMENTS[type].deal);
+  const { first, itemId } = targetsOf(asked);
   const discount = { type, field: 'lines.discountPercent' };
   const isDiscounted = kit.allowed(discount, ['10']).length > 0;
   const hours = 2 + (countOf(label) % 2);
@@ -226,14 +239,14 @@ function linesOf({ kit, label, type }: Asked, taxMode: string) {
     {
       ...lineOf(hours * (isDiscounted ? 9 : 10)),
       description: `Hours of ${label}`,
-      accountId,
+      ...first,
       quantity: String(hours),
       discountPercent: '10',
     },
     {
       ...lineOf(10),
       description: `Piece of ${label}`,
-      itemId: item?.['id'],
+      itemId,
       quantity: '1',
     },
   ];

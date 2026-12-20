@@ -279,9 +279,15 @@ function seed(books: FakeBooks): FakeSystem['ids'] {
     name: 'Department',
     kind: 'department',
   }).id;
+  const income = account('Sales', 'income');
+  add('item', {
+    name: 'Service',
+    type: 'service',
+    sales: { unitPrice: '10', accountId: income },
+  });
   return {
     bank: account('Checking', 'bank'),
-    income: account('Sales', 'income'),
+    income,
     expense: account('Office', 'expense'),
     receivable: account('Receivable', 'accounts_receivable'),
     payable: account('Payable', 'accounts_payable'),
@@ -372,6 +378,7 @@ const NO_WRITE = {
 const SMALL: Operations = {
   account: READS,
   contact: [...READS, 'create', 'update'],
+  item: READS,
   invoice: [...READS, 'create', 'void'],
 };
 
@@ -400,9 +407,16 @@ export function smallBooks(): FakeSystem {
     invoice: {
       ...none,
       createModes: ['posted'],
-      without: ['version', 'lines.tracking', 'lines.taxRateId', 'lines.itemId'],
+      // A line names what it is for by its item only.
+      without: [
+        'version',
+        'lines.tracking',
+        'lines.taxRateId',
+        'lines.accountId',
+      ],
       fields: {
         dueDate: { create: 'required' },
+        'lines.itemId': { create: 'required' },
         taxMode: { values: ['exclusive', 'none'] },
       },
     },
