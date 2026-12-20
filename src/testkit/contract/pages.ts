@@ -53,11 +53,11 @@ interface Walked {
   readonly sent: number;
 }
 
-/** Walks the list of the case, with the first answer to the first request and `rest` to the others. */
+/** Walks the list of the case, answering each request with `answerTo` its number, counted from 1. */
 async function walked(
   subject: Subject,
   one: ListCase,
-  rest: Answer,
+  answerTo: (sent: number) => Answer,
 ): Promise<Walked> {
   let sent = 0;
   const done = await onHandle(
@@ -65,7 +65,7 @@ async function walked(
       ...subject,
       answer: () => {
         sent += 1;
-        return sent === 1 ? answerOf(one) : rest;
+        return answerTo(sent);
       },
       refresh: renewAnyway,
     },
@@ -94,10 +94,8 @@ async function twoPages(
   last: Paged,
 ): Promise<readonly Issue[]> {
   const wanted = first.items + last.items;
-  const { outcomes, sent } = await walked(
-    subject,
-    first.one,
-    answerOf(last.one),
+  const { outcomes, sent } = await walked(subject, first.one, count =>
+    answerOf(count === 1 ? first.one : last.one),
   );
   const items = outcomes.filter(({ ok }) => ok).length;
   const end = endOf(outcomes);
@@ -111,21 +109,27 @@ async function twoPages(
       ];
 }
 
-/** Answers every request with the first page, so its next cursor comes back again. */
+/**
+ * Answers the first two requests with the first page, so its next cursor comes back again and
+ * the walk ends. A third request means the cursor changed though the answer did not; the last
+ * page answers it, so the walk ends there and not at the page limit of core.
+ */
 async function sameCursor(
   subject: Subject,
   first: Paged,
+  last: Paged,
 ): Promise<readonly Issue[]> {
-  const { outcomes } = await walked(subject, first.one, answerOf(first.one));
+  const { outcomes, sent } = await walked(subject, first.one, count =>
+    answerOf(count <= 2 ? first.one : last.one),
+  );
   const end = endOf(outcomes);
-  return end === 'internal'
+  const message =
+    sent > 2
+      ? 'The next cursor changes on every request though the answer stays the same. If it comes from the request, say so with `cursorFromRequest` in the fixture.'
+      : `When the next cursor comes back again, the walk must end with internal, and it ends with ${end}.`;
+  return sent <= 2 && end === 'internal'
     ? []
-    : [
-        {
-          path: pathOf(first.one),
-          message: `When the next cursor comes back again, the walk must end with internal, and it ends with ${end}.`,
-        },
-      ];
+    : [{ path: pathOf(first.one), message }];
 }
 
 async function pagedOf(
@@ -174,7 +178,7 @@ async function checkFirst(
         ...(await twoPages(subject, first, last)),
         ...(first.one.fixture.cursorFromRequest === true
           ? []
-          : await sameCursor(subject, first)),
+          : await sameCursor(subject, first, last)),
       ];
 }
 

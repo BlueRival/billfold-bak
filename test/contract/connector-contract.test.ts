@@ -206,6 +206,37 @@ const sticky = (adapter: Adapter): Adapter => {
       };
 };
 
+/** Counts its requests in the next cursor, so the cursor changes though the answer does not. */
+const drifting = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const list = contact?.list?.bind(contact);
+  return contact === undefined || list === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            list: async (ctx, { cursor, ...asked }) => {
+              const [count = '0', inner] = cursor?.split('~') ?? [];
+              const page = await list(
+                ctx,
+                inner === undefined ? asked : { ...asked, cursor: inner },
+              );
+              const next = page.ok ? page.value.nextCursor : undefined;
+              return page.ok && next !== undefined
+                ? ok({
+                    ...page.value,
+                    nextCursor: `${String(Number(count) + 1)}~${next}`,
+                  })
+                : page;
+            },
+          },
+        },
+      };
+};
+
 /** Gives no next cursor when it was asked with one. */
 const forgetful = (adapter: Adapter): Adapter => {
   const { contact } = adapter.objects;
@@ -517,6 +548,21 @@ describe('the connector contract suite on faults', () => {
         path: 'fixtures/v1/contact/first-page.json',
         message:
           'When the next cursor comes back again, the walk must end with internal, and it ends with no error.',
+      },
+    ]);
+  });
+
+  it('gives a list whose cursor changes on each request though the answer stays the same, after three requests', async () => {
+    const faults = await runConnectorContract({
+      module: { driftingBooks: changed(drifting) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/first-page.json',
+        message:
+          'The next cursor changes on every request though the answer stays the same. If it comes from the request, say so with `cursorFromRequest` in the fixture.',
       },
     ]);
   });

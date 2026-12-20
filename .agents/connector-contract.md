@@ -330,8 +330,10 @@ against the mock fetch:
 3. A list with two pages walks both pages and stops; a repeated cursor ends with `internal`. The suite takes each list
    fixture whose page has a next cursor, with a list fixture of the same object whose page has none. It walks the list,
    answers the first request with the first fixture and every later request with the second, and checks that the walk
-   gives the items of both pages after two requests. Then it answers every request with the first fixture, and checks
-   that the walk ends with `internal`. It skips this second walk for a first page marked `cursorFromRequest`: when the
+   gives the items of both pages after two requests. Then it answers the first two requests with the first fixture,
+   and checks that the walk ends with `internal` after those two. A third request means the next cursor changed though
+   the answer did not; the suite answers it with the second fixture, so the walk ends there and not at the page limit
+   of core, and reports the fault. It skips this second walk for a first page marked `cursorFromRequest`: when the
    connector builds the next cursor from the request (a start position, a date window), the same answer twice cannot
    repeat it.
 4. A write sends a request whose body matches the recorded expected request fixture. The suite runs each fixture of a
