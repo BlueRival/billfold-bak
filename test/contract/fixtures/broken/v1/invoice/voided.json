@@ -1,0 +1,23 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "void",
+  "request": { "status": "void" },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "9",
+      "status": "void",
+      "contact_id": "7",
+      "issue_date": "2026-01-05",
+      "due_date": "2026-02-05",
+      "currency": "EUR",
+      "tax_mode": "none",
+      "lines": [{ "account_id": "4", "amount": 1000, "tracking": [] }],
+      "subtotal": 1000,
+      "tax_total": 0,
+      "total": 1000,
+      "balance": 0
+    }
+  }
+}

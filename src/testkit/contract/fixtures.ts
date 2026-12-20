@@ -111,7 +111,8 @@ type Read =
 
 type Parsed<T> = { readonly issue: Issue } | { readonly value: T };
 
-const parseJson = (text: string): Result<z.core.util.JSONType> => {
+/** The JSON value of a text, or `validation_failed` when the text is not JSON. */
+export const parseJson = (text: string): Result<z.core.util.JSONType> => {
   try {
     return validate(z.json(), JSON.parse(text));
   } catch {

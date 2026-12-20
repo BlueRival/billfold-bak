@@ -1,7 +1,12 @@
 {
   "source": "test/fake/adapter.ts",
   "operation": "update",
-  "input": { "name": "Ada" },
+  "input": {
+    "name": "Ada"
+  },
+  "request": {
+    "name": "Ada"
+  },
   "response": {
     "status": 200,
     "headers": {},

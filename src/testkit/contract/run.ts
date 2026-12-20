@@ -13,6 +13,7 @@ import { loadFixtures } from './fixtures';
 import type { Case, Fixtures } from './fixtures';
 import { checkPages } from './pages';
 import { checkRefresh } from './refresh';
+import { checkRequest } from './request';
 
 export interface ConnectorContractSetup {
   /** The namespace of the connector package, as `import()` gives it. */
@@ -107,6 +108,22 @@ async function checkRefreshes(
       );
 }
 
+/** The checks that call the adapters with the fixtures, in the order of their faults. */
+async function checkCases(
+  subject: Configured,
+  loaded: Fixtures,
+): Promise<readonly Issue[]> {
+  const { cases } = loaded;
+  return [
+    ...(await eachCase(subject, cases, checkAnswer)),
+    ...strangers(subject, cases),
+    ...(await eachAdapter(subject, cases, checkPages)),
+    ...(await eachCase(subject, cases, checkRequest)),
+    ...(await checkRefreshes(subject, loaded)),
+    ...(await eachCase(subject, cases, checkDelay)),
+  ];
+}
+
 /** Runs every check of the connector contract on a connector package, and gives its faults. */
 export async function runConnectorContract({
   module,
@@ -129,12 +146,5 @@ export async function runConnectorContract({
     return found;
   }
   const subject = { connector, options, configured: configured.value };
-  return [
-    ...found,
-    ...(await eachCase(subject, loaded.cases, checkAnswer)),
-    ...strangers(subject, loaded.cases),
-    ...(await eachAdapter(subject, loaded.cases, checkPages)),
-    ...(await checkRefreshes(subject, loaded)),
-    ...(await eachCase(subject, loaded.cases, checkDelay)),
-  ];
+  return [...found, ...(await checkCases(subject, loaded))];
 }

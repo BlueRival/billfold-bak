@@ -200,6 +200,21 @@ describe('the connector contract suite on faults', () => {
           'Check 3 needs a list fixture of the same object whose page has no next cursor.',
       },
       {
+        path: 'fixtures/v1/contact/misspelt.json',
+        message:
+          'No request it sends has the body in `request`. It sends: {"name":"Ada","is_customer":true,"is_vendor":false,"addresses":[]}.',
+      },
+      {
+        path: 'fixtures/v1/contact/unrecorded.json',
+        message:
+          'Check 4 needs `request` in a write fixture with a success answer.',
+      },
+      {
+        path: 'fixtures/v1/invoice/voided.json',
+        message:
+          'No request it sends has the body in `request`. It sends: no body.',
+      },
+      {
         path: 'fixtures/v1/contact/alone.json',
         message:
           'After a 401 it must refresh once and send the request one more time. It refreshes 1 times and sends the request 1 times in all.',
