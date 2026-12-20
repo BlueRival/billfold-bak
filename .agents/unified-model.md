@@ -511,6 +511,10 @@ An error never carries the accounting system's own status, code or text. A conne
 apply a reason, the paths of fields and a delay; core writes the message. A rejection that fits no reason is `other`,
 and each one met in practice is a candidate for a new reason here.
 
+`not_found` is for the record a call addresses by id: the `id` of get, update, void and delete. A write whose input
+names a record that does not exist, such as the document of an allocation, is `rejected` (`other`), with an issue at
+the field that names it (for example `allocations.0.documentId`), so the host knows which input was wrong.
+
 `Result<T>` is defined in `architecture.md` section 7. Helpers `ok(value)` and `err(error)` live in `model/result.ts`.
 
 ## 10. Reports
