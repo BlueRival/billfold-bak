@@ -347,7 +347,29 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - Discounts: ACCPAYCREDIT with a DiscountRate was refused (400 "The document total does not equal the sum of the
     lines."); the invoices page says discounts are for ACCREC only. Bills and vendor credits do not write
     `lines.discountPercent`.
-  - Not written: memo (Xero has no document memo the connector reads), and credit allocations (#109).
+  - Not written: memo (Xero has no document memo the connector reads).
+- Credit allocations, decided 2026-12-20 (#109):
+  - Written on create only: Xero refuses an allocation in the create call ("You cannot create and allocate a credit
+    note in a single call") and allocates only an AUTHORISED credit. `allocations`, `allocations.documentId` and
+    `allocations.amount` are create-only; `allocations.date` is read only, because Xero sets it ("the latter of the
+    invoice date and the credit note date"). A change of allocations is `unsupported`.
+  - Allocations on a draft (`post` false) are `rejected` at `allocations` before any call.
+  - Before anything is written, each document is read once (`GET Invoices/{id}`), as for payments: none of the
+    kind (an invoice for a credit note, a bill for a vendor credit) is `rejected` at
+    `allocations.N.documentId`; another contact at `contactId`; another currency at `currency`; more than a document
+    still owes, after the earlier allocations to it, is `rejected` (`over_allocated`) at `allocations.N.amount`.
+  - Then `PUT CreditNotes`, then one `PUT CreditNotes/{id}/Allocations` with `{Allocations:[{Amount, Invoice}]}`
+    per allocation, in order, then a read of the credit for the answer. Allocations together over the credit's
+    total are `rejected` (`over_allocated`) at `allocations`, checked once the total is known.
+  - When an allocation fails or the total is exceeded, the allocations made are deleted
+    (`DELETE CreditNotes/{id}/Allocations/{AllocationID}`, not `retrySafe`) and the credit is voided; the failure
+    is answered. Xero refuses to void a credit that has an allocation (sandbox call: "This document cannot be edited
+    as it has a payment or credit note allocated to it"), hence the order. When the undo fails, the credit stays and
+    the operator log gets `credit_not_undone` with its id.
+  - Sandbox, 2026-12-20: the allocation PUT answers each allocation with its `AllocationID` and a Date of year 1;
+    the DELETE answers 200; the void after it answers VOIDED.
+  - Unsettled: whether one PUT with several allocations is applied all or nothing, so one PUT per allocation is
+    sent.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
