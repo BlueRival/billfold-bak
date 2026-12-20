@@ -354,6 +354,7 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
   source: string,          // the vendor doc URL, or 'sandbox YYYY-MM-DD'
   operation: Operation,    // the operation, such as 'create'; the object is the folder name
   input?: JsonValue,       // for a write: the unified argument the handler is called with
+  id?: string,             // for get, update, void and delete: the id the handler is called with; '1' when left out
   request?: JsonValue,     // for a write: the request the connector must send for `input`
   response: { status: number, headers: Record<string, string>, body: JsonValue },  // a string body is the raw text, so '' is no body; any other value is sent as JSON
   expected?: { code: ErrorCode, retryable: boolean, retryAfterMs?: number },  // required when status is not 2xx
