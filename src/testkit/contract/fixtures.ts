@@ -16,7 +16,9 @@ import type { Issue } from '../../runtime/enforce';
 /** Any JSON value, read only. */
 const Json: z.ZodType<JsonValue> = z.json();
 
-const isSuccess = (status: number): boolean => status >= 200 && status < 300;
+/** Whether the answer is a success, so the fixture needs no `expected`. */
+export const isSuccess = (status: number): boolean =>
+  status >= 200 && status < 300;
 
 const Response = z
   .strictObject({
@@ -32,7 +34,12 @@ const Recorded = {
   request: Json.optional(),
   response: Response,
   expected: z
-    .strictObject({ code: ErrorCode, retryable: z.boolean() })
+    .strictObject({
+      code: ErrorCode,
+      retryable: z.boolean(),
+      /** The delay that the error carries. Check 9 runs every fixture that has one. */
+      retryAfterMs: z.int().nonnegative().optional(),
+    })
     .readonly()
     .optional(),
 };

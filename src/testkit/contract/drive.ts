@@ -33,8 +33,8 @@ export interface Drive {
   /** What `configure` gave for the options. */
   readonly configured: ConfiguredConnector;
   readonly adapter: Adapter;
-  /** How the vendor answers each request. */
-  readonly answer: (request: SentRequest) => Answer;
+  /** How the vendor answers each request, sent at `now` on the fake clock. */
+  readonly answer: (request: SentRequest, now: number) => Answer;
   /** In place of the refresh of the connector, since the check is not about sign-in. */
   readonly refresh: ConnectorAuth['refresh'];
 }
@@ -102,7 +102,7 @@ export async function drive(setup: Drive): Promise<Driven> {
       credentials: credentialsFor(setup.connector),
       companyId: COMPANY_ID,
       updateCredentials: keepCredentials(credentialsFor(setup.connector)),
-      fetch: mockFetch(setup.answer).fetch,
+      fetch: mockFetch(request => setup.answer(request, clock.now())).fetch,
       clock,
       logger: mockLogger(),
     }),

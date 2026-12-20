@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Adapter, Connector } from '../../src/contract/connector';
+import type { HttpClient } from '../../src/contract/http';
 import { CompanyInfo } from '../../src/model/company';
 import { ok } from '../../src/model/result';
 import { runConnectorContract } from '../../src/testkit/contract/run';
@@ -72,6 +73,33 @@ const unfit = (adapter: Adapter): Adapter => {
       };
 };
 
+/** Sends every request as one that must not be sent twice. */
+const once = (http: HttpClient): HttpClient => ({
+  json: async (request, schema, classify) =>
+    await http.json({ ...request, retrySafe: false }, schema, classify),
+  text: async (request, classify) =>
+    await http.text({ ...request, retrySafe: false }, classify),
+});
+
+/** Reads a contact with a request that may not be sent again. */
+const careless = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const get = contact?.get?.bind(contact);
+  return contact === undefined || get === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            get: async (ctx, id) =>
+              await get({ ...ctx, http: once(ctx.http) }, id),
+          },
+        },
+      };
+};
+
 describe('the connector contract suite', () => {
   it('finds no fault in a connector that keeps the contract', async () => {
     const faults = await runConnectorContract({
@@ -110,11 +138,55 @@ describe('the connector contract suite on faults', () => {
         message: 'It must give a value, and it gives response_invalid.',
       },
       {
+        path: 'fixtures/v1/contact/late.json',
+        message:
+          'It must give rate_limited (retryable true, after 3000 ms), and it gives rate_limited (retryable true, after 2000 ms).',
+      },
+      {
         path: 'fixtures/v1/contact/wrong-code.json',
         message:
           'It must give conflict (retryable false), and it gives not_found (retryable false).',
       },
       { path: 'fixtures/v9', message: 'No adapter has this id.' },
+      {
+        path: 'fixtures/v1/contact/invalid.json',
+        message:
+          'After a 401 it must refresh once and send the request one more time. It refreshes 1 times and sends the request 1 times in all.',
+      },
+      {
+        path: 'fixtures/v1/contact/late.json',
+        message:
+          'It must wait 3000 ms before it sends the request again, and it waits 2000, 2000, 2000 ms.',
+      },
+    ]);
+  });
+
+  it('needs the answer of a refresh', async () => {
+    const faults = await runConnectorContract({
+      module: { smallBooks: connector },
+      options,
+      fixtures: 'test/contract/fixtures/no-auth',
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/auth/refresh.json',
+        message: 'Check 5 needs this fixture.',
+      },
+    ]);
+  });
+
+  it('gives a read that is not sent again after a delay', async () => {
+    const faults = await runConnectorContract({
+      module: { carelessBooks: changed(careless) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/slow.json',
+        message:
+          'A read must be sent again after the delay, and it is sent once.',
+      },
     ]);
   });
 
