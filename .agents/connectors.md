@@ -156,7 +156,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - An item with a cost and no expense account is fault 6000 on a bill, so such an item has no purchase side.
   - A payment or bill payment line for more than the document still owes is cut to the balance with no error, and the
     rest is left unapplied. The connector reads each document's balance first and refuses `over_allocated`, counting
-    earlier lines for the same document.
+    earlier lines for the same document. A document that is not there (fault 610 on the read) is `rejected`
+    (`other`) at `allocations.N.documentId` (#115, the rule in `unified-model.md` section 9).
   - A bill payment with no lines is fault 2020; the connector refuses it before sending.
   - A bill payment of PayType Check accepts a credit card account and stores it. The connector chooses PayType from
     the account's type: a credit card account pays by credit card, any other account by check.
