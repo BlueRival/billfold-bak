@@ -50,7 +50,8 @@ export { connect } from './runtime/connect';
 export type { ConnectArguments } from './runtime/connect';
 export type { Connection } from './runtime/connection';
 export { createLimiter } from './runtime/limiter';
-export type { LedgerLines, Records } from './runtime/records';
+export type { CallOptions } from './runtime/call';
+export type { ChangeOptions, LedgerLines, Records } from './runtime/records';
 export { finishSignIn, revokeSignIn, startSignIn } from './runtime/sign-in';
 export type {
   FinishSignInArguments,
