@@ -390,6 +390,24 @@ Default limits below are starting values in each adapter. The `limits` argument 
     category does not hold, is `rejected` (`other`) at its field (`contactId`, `lines.N.accountId`,
     `lines.N.taxRateId`, `lines.N.tracking.M.optionId`) and nothing is sent. Any other failure of a read is answered
     as it is. Items were already read for their codes.
+- Manual journal writes, decided 2026-12-20 (#120):
+  - From the manual: `PUT ManualJournals` creates, `POST ManualJournals/{id}` changes. `Narration` and at least two
+    `JournalLines` are required; a line needs `LineAmount` (debit positive, credit negative) and an account; it may
+    have `Description`, `TaxType` and at most 2 `Tracking` elements. `LineAmountTypes` defaults to `NoTax` and is not
+    sent.
+  - Sandbox calls: a line named by `AccountID` alone works; tracking named by category and option ids is kept. An
+    unknown `AccountID` is accepted and the line kept with no account, so the accounts, tax rates and tracking a
+    write names are read first, as for documents (#117). Unbalanced lines are refused (400 ValidationException).
+    `Narration` holds 3990 characters, a line `Description` 3999.
+  - A draft and a posted journal can both be changed; the lines sent replace those there, and an element left out
+    keeps its value. Status `VOIDED` works on a posted journal and `DELETED` on a draft; either the other way round
+    answers 400 "The status ... cannot be applied to the document", which is passed on as `rejected`. A voided
+    journal cannot be deleted.
+  - A journal is in the organisation's base currency, so a create in any other currency is `rejected` (`other`) at
+    `currency` and nothing is sent. `currency` cannot be changed.
+  - `memo` is required (Narration). `number`, `exchangeRate` and line contacts stay unsupported.
+  - Change, void and delete read the journal first; one not there or deleted is `not_found` and nothing is sent. A
+    delete answers done for a journal already gone, as documents do.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
