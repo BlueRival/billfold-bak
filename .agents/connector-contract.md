@@ -282,8 +282,19 @@ fixtures; the second knows nothing about it.
 
 ### 10.1 Connector contract suite
 
-`billfold/testkit` exports `runConnectorContract({ connector, options, fixtures })`. A connector's test file calls it once. It
-runs `checkConnector`, and then, for each adapter and each declared operation, against the mock fetch:
+`billfold/testkit` exports `runConnectorContract({ module, options, fixtures })` and returns every fault it finds, like the
+client suite. A connector's test file calls it once:
+
+```ts
+const faults = await runConnectorContract({
+  module: await import('@billfold/<id>'),
+  options: { ... },
+  fixtures: new URL('../fixtures/', import.meta.url),
+});
+```
+
+`module` is the package's namespace, so check 11 can see every export. `fixtures` is the folder that holds one folder per
+adapter. It runs `checkConnector`, and then, for each adapter and each declared operation, against the mock fetch:
 
 1. A success response from fixtures maps to a value that passes the unified read schema.
 2. Every error fixture classifies to its expected error code and retryability.
@@ -300,9 +311,21 @@ runs `checkConnector`, and then, for each adapter and each declared operation, a
     choice is not in the list, or a key is unknown.
 11. The package exports the connector and nothing else.
 
-Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json` with
-`{ source: "<vendor doc URL or 'sandbox YYYY-MM-DD'>", request?: {...}, response: { status, headers, body } }`. Every
-fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
+Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`, each file one object:
+
+```ts
+{
+  source: string,          // the vendor doc URL, or 'sandbox YYYY-MM-DD'
+  operation: Operation,    // the operation the fixture belongs to, such as 'invoice.create'
+  input?: JsonValue,       // for a write: the unified argument the handler is called with
+  request?: JsonValue,     // for a write: the request the connector must send for `input`
+  response: { status: number, headers: Record<string, string>, body: JsonValue },
+  expected?: { code: ErrorCode, retryable: boolean },  // required when status is not 2xx
+}
+```
+
+The case name is free text. The same `<object>/<case>.json` path in two adapter folders describes the same record (check
+8). Every fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
 
 ### 10.2 Client suite
 
