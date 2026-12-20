@@ -319,7 +319,7 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
   operation: Operation,    // the operation, such as 'create'; the object is the folder name
   input?: JsonValue,       // for a write: the unified argument the handler is called with
   request?: JsonValue,     // for a write: the request the connector must send for `input`
-  response: { status: number, headers: Record<string, string>, body: JsonValue },
+  response: { status: number, headers: Record<string, string>, body: JsonValue },  // a string body is the raw text, so '' is no body; any other value is sent as JSON
   expected?: { code: ErrorCode, retryable: boolean },  // required when status is not 2xx
 }
 ```
