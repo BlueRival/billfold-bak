@@ -2,6 +2,7 @@
 // this file as the plugin "billfold". Each rule visits the syntax tree of one file.
 // test/lint/rules.test.mts runs each rule on small pieces of code.
 
+import { posix } from 'node:path';
 import type { RuleTester } from 'oxlint/plugins-dev';
 
 // The linter gives the type of a rule only through its rule tester.
@@ -45,6 +46,57 @@ const strict: Rule = {
       }
     },
   }),
+};
+
+const CONNECTOR_IMPORT =
+  "A connector imports only 'billfold', 'billfold/connector', 'zod' and its own files in src.";
+
+// The source folder of a connector, and the packages its sources may name.
+const CONNECTOR_SOURCE = /^(?<src>(?:.*\/)?connectors\/[^/]+\/src)\//u;
+const CONNECTOR_PACKAGES = new Set(['billfold', 'billfold/connector', 'zod']);
+
+// Whether an import in a file of the folder `src` stays inside it, or names an allowed package.
+const allowedImport = (file: string, src: string, source: string): boolean => {
+  if (!source.startsWith('.')) {
+    return CONNECTOR_PACKAGES.has(source);
+  }
+  return posix
+    .join(posix.dirname(file), source)
+    .startsWith(`${posix.normalize(src)}/`);
+};
+
+// A connector reaches core only through its public entries. A relative import into core
+// builds in this repository and breaks for every user of the published package.
+const connectorImports: Rule = {
+  create: context => {
+    const src = CONNECTOR_SOURCE.exec(context.filename)?.groups?.['src'];
+    if (src === undefined) {
+      return {};
+    }
+    const check = (node: Reported, source: string): void => {
+      if (!allowedImport(context.filename, src, source)) {
+        context.report({ node, message: CONNECTOR_IMPORT });
+      }
+    };
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source.value);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source.value);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source !== null) {
+          check(node, node.source.value);
+        }
+      },
+      ImportExpression(node) {
+        const value =
+          node.source.type === 'Literal' ? node.source.value : undefined;
+        check(node, typeof value === 'string' ? value : '');
+      },
+    };
+  },
 };
 
 // What a rule gives the linter: one function for each kind of syntax node it visits.
@@ -272,6 +324,7 @@ export default {
   meta: { name: 'billfold' },
   rules: {
     'cognitive-complexity': cognitiveComplexity,
+    'connector-imports': connectorImports,
     'no-recursion': noRecursion,
     'no-unknown': noUnknown,
     strict,

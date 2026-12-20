@@ -183,3 +183,49 @@ tester.run('cognitive-complexity', rules['cognitive-complexity'], {
     },
   ],
 });
+
+const SOURCE = 'connectors/acme/src/v1/read.ts';
+const CONNECTOR_IMPORT =
+  "A connector imports only 'billfold', 'billfold/connector', 'zod' and its own files in src.";
+
+tester.run('connector-imports', rules['connector-imports'], {
+  valid: [
+    { code: "import { ok } from 'billfold/connector';", filename: SOURCE },
+    { code: "import type { Account } from 'billfold';", filename: SOURCE },
+    { code: "import { z } from 'zod';", filename: SOURCE },
+    { code: "import { a } from './map';", filename: SOURCE },
+    { code: "export * from '../auth.js';", filename: SOURCE },
+    {
+      code: "import { a } from '../../../../src/runtime/http';",
+      filename: 'src/index.ts',
+    },
+  ],
+  invalid: [
+    {
+      code: "import { send } from '../../../../src/runtime/send';",
+      filename: SOURCE,
+      errors: [{ message: CONNECTOR_IMPORT, line: 1 }],
+    },
+    {
+      code: "import { a } from '../../../other/src/a';",
+      filename: SOURCE,
+      errors: 1,
+    },
+    {
+      code: "import { a } from '../../package.json';",
+      filename: SOURCE,
+      errors: 1,
+    },
+    {
+      code: "import { readFileSync } from 'node:fs';",
+      filename: SOURCE,
+      errors: 1,
+    },
+    {
+      code: "export { a } from 'billfold/internal';",
+      filename: SOURCE,
+      errors: 1,
+    },
+    { code: "const m = await import('lodash');", filename: SOURCE, errors: 1 },
+  ],
+});
