@@ -32,7 +32,11 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
   changes anything the connector reads or writes.
-- Unsettled: the error code returned for a stale `SyncToken` (believed 5010); exact concurrency limit.
+- Settled by sandbox calls on 2026-12-20: a stale `SyncToken` answers 400 with Fault code 5010 (`conflict`); a missing
+  object answers 400 with code 610 (`not_found`); `CompanyInfo.Country` is a two-letter code and `DefaultTimeZone` an
+  IANA name. A 429 can carry a second, lower-case body form (`fault.error[].code` 3001).
+- Unsettled: the exact concurrency limit (the sandbox answered about 6 parallel calls and refused the rest with 429;
+  the developer page gives 10); what a 403 under load means (seen once, body not captured).
 
 ## 2. Xero (`xero`)
 
