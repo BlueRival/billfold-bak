@@ -265,11 +265,25 @@ Default limits below are starting values in each adapter. The `limits` argument 
     credit. A period over 365 days is refused by Xero (400, ErrorNumber 10), so the connector reads it in windows of
     at most 365 days, in order, and adds them up.
   - Each report also reads the Organisation (home currency) and Accounts (classes, retained earnings), so each needs
-    its report scope and `accounting.settings`; `inspect` leaves out a report whose scopes were not granted.
+    its report scope and `accounting.settings`; the trial balance also needs `accounting.reports.profitandloss` for
+    the earlier years. `inspect` leaves out a report whose scopes were not granted.
   - Unsettled: the 1970-01-01 exception to the 365-day limit is measured, not documented, and is to be confirmed by
     a live test (#89); transactions dated before 1970 are not in the earlier years; outside the US, the standard
     layout groups the multi-currency system accounts into one `FXGROUPID` row that is no account, and core refuses
     such a report as `response_invalid` (#88).
+- Native balance sheet, decided 2026-12-20 (#91):
+  - Xero's `Reports/BalanceSheet` is for the end of the month of the date given (reports page: "Returns a balance
+    sheet for the end of the month of the specified date"), so it cannot answer for any day. The balance sheet is
+    read from the same two calls as the trial balance: the trial balance of `asOf`, and the profit and loss from
+    1970-01-01 to the day before `fiscalYearStart`.
+  - Accounts of class `ASSET`, `LIABILITY` and `EQUITY` are the balances. The net income of earlier years comes out
+    of the retained earnings account into `retainedEarnings`, so what was posted to that account itself stays as its
+    balance, as QuickBooks does. `currentYearEarnings` is the credit balance of the `REVENUE` and `EXPENSE`
+    accounts on the trial balance of the day, which Xero resets at the fiscal year start.
+  - Proven on the demo company at 2026-12-31: the asset, liability and equity rows of the trial balance were those of
+    the BalanceSheet report, and its income and expense rows came to its Current Year Earnings row.
+  - It needs `accounting.reports.trialbalance`, `accounting.reports.profitandloss` and `accounting.settings`, not
+    `accounting.reports.balancesheet`.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
