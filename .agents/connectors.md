@@ -164,6 +164,16 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - Payments and bill payments are created posted. A line pays an invoice or a bill; credits, vendor credits and
     journal entries as allocations are not written yet (#19).
 
+- Records a document write names, decided 2026-12-20 (#117):
+  - Sandbox calls: an invoice or bill that names a customer, vendor, item or account that is not there is fault 2500
+    ("Invalid Reference Id") and nothing is made. The fault names the field only for the item of a sales line; for
+    the others its element is the record type ("Names element", "Accounts element", "Items element").
+  - So before a document create, the adapter reads the contact and each distinct item and account the input names,
+    once each, in field order. One not there (fault 610 on the read) is `rejected` (`other`) at its field
+    (`contactId`, `lines.N.itemId`, `lines.N.accountId`) and nothing is sent. Any other failure of a read is
+    answered as it is. Tax and tracking are not written, so they are not read.
+  - Fault 2500 on any other write is `rejected` (`other`), not `internal`.
+
 ## 2. Xero (`xero`)
 
 - Notes: `vendors/xero.md`.
@@ -371,6 +381,15 @@ Default limits below are starting values in each adapter. The `limits` argument 
     the DELETE answers 200; the void after it answers VOIDED.
   - Unsettled: whether one PUT with several allocations is applied all or nothing, so one PUT per allocation is
     sent.
+- Records a document write names, decided 2026-12-20 (#117):
+  - Sandbox calls, each a draft `PUT Invoices`: an unknown `AccountID` is accepted and removed from the line with
+    only a warning; an unknown `TrackingOptionID` is accepted and dropped with no warning; an unknown contact or
+    `TaxType` is refused (ValidationException) without naming the field. `GET TaxRates/{unknown}` answers 404.
+  - So before a document create or update, the adapter reads each distinct contact, account, tax rate (by its
+    code) and tracking category the input names, once each, in field order. One not there, or a tracking option its
+    category does not hold, is `rejected` (`other`) at its field (`contactId`, `lines.N.accountId`,
+    `lines.N.taxRateId`, `lines.N.tracking.M.optionId`) and nothing is sent. Any other failure of a read is answered
+    as it is. Items were already read for their codes.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
