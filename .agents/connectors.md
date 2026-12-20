@@ -74,8 +74,13 @@ Default limits below are starting values in each adapter. The `limits` argument 
   Fault 6240 (duplicate name) is `rejected`/`duplicate_name`; 6000 (business rule, for example a duplicate AcctNum or a
   parent of another type), 2180 (a colon in the name) and 2050 (text too long) are `rejected`/`other`.
 - Unsettled for account writes: a sub-account whose type differs from its parent's is refused (6000), so a host must
-  give the parent's type; the fault element names are not yet mapped to unified paths; fault 2010 ("invalid or unsupported
+  give the parent's type; fault 2010 ("invalid or unsupported
   property") came back for a missing parent and for deactivating one sub-account, and stays `internal`.
+- Fault fields (#7 item 5): a refusal names its field in `element`, by the QuickBooks name (seen in the sandbox: Name,
+  AcctNum, ParentRef.value, DisplayName, PrimaryEmailAddr). Each writable entity has a table from that name to the
+  unified path, built from the same list that writes the body, and the error's `issues` carry that path. An element
+  the table does not hold, or an empty one, gives no path. Address fields have no entry, because the element does not
+  say which address of the list it was.
 - Contact writes (sandbox calls, 2026-12-20): create posts a Customer when `isCustomer` is true, else a Vendor. name,
   companyName, firstName, lastName, email, phone and website are written on create and update (DisplayName, CompanyName,
   GivenName, FamilyName, PrimaryEmailAddr.Address, PrimaryPhone.FreeFormNumber, WebAddr.URI). Addresses are written on
