@@ -384,7 +384,11 @@ export function smallBooks(): FakeSystem {
     contact: {
       ...none,
       without: ['version', 'accountNumber'],
-      fields: { name: { maxLength: 24 } },
+      fields: {
+        name: { maxLength: 24 },
+        isCustomer: { update: 'unsupported' },
+        isVendor: { update: 'unsupported' },
+      },
       cases: [
         { when: { isCustomer: true }, fields: { website: NO_WRITE } },
         {

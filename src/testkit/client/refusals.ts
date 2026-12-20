@@ -135,9 +135,14 @@ async function checkFields(subject: Subject, trials: Trials): Promise<void> {
   const { write } = trials;
   const isOpen = (table: Table, field: string): boolean =>
     field === '' || canWrite(table, field, write);
+  // The field may be one that a case names, so what is sent is kept by the cases it then matches.
+  const wrongWith = (sample: Fields, table: Table, field: string): Fields => {
+    const first = keep(sample, widen(table, field), write);
+    return keep(first, widen(tableFor(subject.table, first), field), write);
+  };
   const found = wrongIn(subject, trials, (field, { sample, fields, table }) =>
     fields.has(field) && !isOpen(table, field) && isOpen(table, parentOf(field))
-      ? keep(sample, widen(table, field), write)
+      ? wrongWith(sample, table, field)
       : undefined,
   );
   for (const [field, record] of found) {
