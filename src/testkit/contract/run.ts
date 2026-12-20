@@ -10,6 +10,8 @@ import { withCompany } from './company';
 import { checkDelay } from './delay';
 import { checkConfigure } from './configure';
 import { connectorOf } from './exports';
+import { checkIds } from './ids';
+import { checkLeaks } from './leaks';
 import { loadFixtures } from './fixtures';
 import type { Case, Fixtures } from './fixtures';
 import { checkPages } from './pages';
@@ -153,6 +155,8 @@ async function checkCases(
     ...(await checkRefreshes(subject, loaded)),
     ...(await eachAdapter(subject, cases, checkReads)),
     ...(await eachAdapter(subject, cases, checkWrites)),
+    ...(await eachAdapter(subject, cases, checkLeaks)),
+    ...(await checkIds(await subjectsOf(subject, cases), cases)),
     ...(await eachCase(subject, cases, checkDelay)),
   ];
 }

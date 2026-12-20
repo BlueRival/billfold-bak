@@ -326,7 +326,13 @@ request what the adapter's first `company` fixture of `get` with a success answe
 fixture under test is not a company. The `company` fixtures themselves, and check 5, run on the adapter as it is.
 7. The connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the functions and
    the handle return. For `session` and `credentials`, which are opaque, the host's documentation says not to read them.
-8. Adapters given fixtures of the same record return the same id for it.
+   For each adapter the suite runs each of its fixtures and reads every text in what the handle gives, and in its
+   capabilities. A text fails when it holds one of those texts with no letter or digit right before or after it. The
+   texts of error fixtures are the texts in their answers. The connector does not see the vendor codes that core logs,
+   so the texts of error fixtures stand for them.
+8. Adapters given fixtures of the same record return the same id for it. The suite runs each fixture of `get`, `list`,
+   `create`, `update` or `void` with a success answer, and compares the ids of the records each gives, in order, with
+   those of the same `<object>/<case>.json` in the first adapter folder that has it.
 9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting). The suite
    runs each fixture whose `expected` has `retryAfterMs`, answers every request with it, and checks the time between the
    requests. A read must be retried when the delay is within the retry policy.

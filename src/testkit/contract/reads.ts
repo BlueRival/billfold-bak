@@ -49,7 +49,7 @@ export function casesOf(
 }
 
 /** The operations that give records of the object. */
-const GIVES: ReadonlySet<Operation> = new Set([
+export const GIVES: ReadonlySet<Operation> = new Set([
   'get',
   'create',
   'update',
@@ -60,7 +60,10 @@ const GIVES: ReadonlySet<Operation> = new Set([
 const Listed = z.object({ items: z.array(Fields).readonly() });
 
 /** The records that a value holds: the items of a page, else the value itself. */
-function recordsOf(operation: Operation, value: object): readonly Fields[] {
+export function recordsOf(
+  operation: Operation,
+  value: object,
+): readonly Fields[] {
   const fields = toFields(value);
   return operation === 'list' ? Listed.parse(fields).items : [fields];
 }

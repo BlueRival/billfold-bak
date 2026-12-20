@@ -3,6 +3,7 @@ import type { Adapter, Connector } from '../../src/contract/connector';
 import type { HttpClient } from '../../src/contract/http';
 import { CompanyInfo } from '../../src/model/company';
 import { ok } from '../../src/model/result';
+import { RemoteId } from '../../src/model/primitives';
 import { runConnectorContract } from '../../src/testkit/contract/run';
 import { fullBooks, smallBooks } from '../fake/connectors';
 
@@ -30,10 +31,13 @@ const deaf = (adapter: Adapter): Adapter => ({
 });
 
 /** The connector, with each of its adapters changed. */
-const changed = (change: (adapter: Adapter) => Adapter): Connector => ({
-  ...connector,
+const changed = (
+  change: (adapter: Adapter) => Adapter,
+  base: Connector = connector,
+): Connector => ({
+  ...base,
   configure: given => {
-    const configured = connector.configure(given);
+    const configured = base.configure(given);
     if (!configured.ok) {
       return configured;
     }
@@ -160,6 +164,52 @@ const mute = (adapter: Adapter): Adapter => {
             ...contact,
             create: async (ctx, { email: _email, ...rest }) =>
               await create(ctx, rest),
+          },
+        },
+      };
+};
+
+/** Puts the id of the adapter in the name of a contact it reads. */
+const chatty = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const get = contact?.get?.bind(contact);
+  return contact === undefined || get === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            get: async (ctx, id) => {
+              const read = await get(ctx, id);
+              return read.ok
+                ? ok({ ...read.value, name: `Ada (${adapter.id})` })
+                : read;
+            },
+          },
+        },
+      };
+};
+
+/** Gives another id for a contact that adapter v1 updates. */
+const renumbered = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const update = contact?.update?.bind(contact);
+  return adapter.id !== 'v1' || contact === undefined || update === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            update: async (ctx, id, body, given) => {
+              const updated = await update(ctx, id, body, given);
+              return updated.ok
+                ? ok({ ...updated.value, id: RemoteId.parse('8') })
+                : updated;
+            },
           },
         },
       };
@@ -367,6 +417,37 @@ describe('the connector contract suite on faults', () => {
       path: 'fixtures/v1/contact/created.json',
       message: 'connect gives response_invalid.',
     });
+  });
+
+  it('gives a text of the connector in what the handle gives', async () => {
+    const faults = await runConnectorContract({
+      module: { chattyBooks: changed(chatty) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/ada.json',
+        message:
+          'What it gives holds these texts of the connector or the vendor: v1.',
+      },
+    ]);
+  });
+
+  it('gives a record that two adapters give with different ids', async () => {
+    const full = fullBooks().target;
+    const faults = await runConnectorContract({
+      module: { fullBooks: changed(renumbered, full.connector) },
+      options: full.options,
+      fixtures: 'test/contract/fixtures/full-books',
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/renamed.json',
+        message:
+          'It gives these ids: 8. The same fixture of adapter v2 gives these: 7.',
+      },
+    ]);
   });
 
   it('stops at a package with no connector', async () => {

@@ -65,17 +65,21 @@ export async function checkRefresh(
   cases: readonly Case[],
   refresh: AuthFixture,
 ): Promise<readonly Issue[]> {
-  const one = cases.find(
-    ({ adapterId, fixture }) =>
-      adapterId === subject.adapter.id && isSuccess(fixture.response.status),
+  const firsts = cases
+    .filter(
+      ({ adapterId, fixture }) =>
+        adapterId === subject.adapter.id && isSuccess(fixture.response.status),
+    )
+    .slice(0, 1);
+  const faults = await Promise.all(
+    firsts.map(async one => {
+      const probe = new Probe(subject.configured.auth, refresh, one);
+      await onHandle(
+        { ...subject, refresh: probe.refresh, answer: probe.answer },
+        async books => await operate(books, one.object, one.fixture),
+      );
+      return probe.faults(pathOf(one));
+    }),
   );
-  if (one === undefined) {
-    return [];
-  }
-  const probe = new Probe(subject.configured.auth, refresh, one);
-  await onHandle(
-    { ...subject, refresh: probe.refresh, answer: probe.answer },
-    async books => await operate(books, one.object, one.fixture),
-  );
-  return probe.faults(pathOf(one));
+  return faults.flat();
 }
