@@ -49,6 +49,32 @@ const changed = (
   },
 });
 
+/** Has no records at all, only the company. */
+const bare = (adapter: Adapter): Adapter => ({
+  ...adapter,
+  capabilities: { ...adapter.capabilities, objects: {} },
+  objects: {},
+});
+
+/** Keeps only the contacts and the ledger, the objects that the full-books fixtures cover. */
+const contactsAndLedger = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const { objects } = adapter.capabilities;
+  return {
+    ...adapter,
+    capabilities: {
+      ...adapter.capabilities,
+      objects: {
+        ...(objects.contact === undefined ? {} : { contact: objects.contact }),
+        ...(objects.ledger_line === undefined
+          ? {}
+          : { ledger_line: objects.ledger_line }),
+      },
+    },
+    objects: contact === undefined ? {} : { contact },
+  };
+};
+
 /** Says that a name may have no characters at all, which no capability may say. */
 const unfit = (adapter: Adapter): Adapter => {
   const { capabilities } = adapter;
@@ -228,7 +254,7 @@ describe('the connector contract suite', () => {
   it('calls every operation that a fixture can name', async () => {
     const full = fullBooks().target;
     const faults = await runConnectorContract({
-      module: { fullBooks: full.connector },
+      module: { fullBooks: changed(contactsAndLedger, full.connector) },
       options: full.options,
       fixtures: 'test/contract/fixtures/full-books',
     });
@@ -264,6 +290,31 @@ describe('the connector contract suite on faults', () => {
       },
       { path: 'fixtures/v9', message: 'No adapter has this id.' },
       {
+        path: 'fixtures/v1/account',
+        message: 'No `get` fixture has a success answer.',
+      },
+      {
+        path: 'fixtures/v1/contact',
+        message: 'No `update` fixture has a success answer.',
+      },
+      {
+        path: 'fixtures/v1/invoice',
+        message: 'No `list` fixture has a success answer.',
+      },
+      {
+        path: 'fixtures/v1/invoice',
+        message: 'No `get` fixture has a success answer.',
+      },
+      {
+        path: 'fixtures/v1/invoice',
+        message: 'No `create` fixture has a success answer.',
+      },
+      {
+        path: 'fixtures/v1/account',
+        message:
+          'No `list` fixture has a page with a next cursor, which check 3 needs.',
+      },
+      {
         path: 'fixtures/v1/contact/alone.json',
         message:
           'Check 3 needs a list fixture of the same object whose page has no next cursor.',
@@ -284,7 +335,7 @@ describe('the connector contract suite on faults', () => {
           'No request it sends has the body in `request`. It sends: no body.',
       },
       {
-        path: 'fixtures/v1/contact/alone.json',
+        path: 'fixtures/v1/account/flat.json',
         message:
           'After a 401 it must refresh once and send the request one more time. It refreshes 1 times and sends the request 1 times in all.',
       },
@@ -318,7 +369,7 @@ describe('the connector contract suite on faults', () => {
 
   it('needs the answer of a refresh', async () => {
     const faults = await runConnectorContract({
-      module: { smallBooks: connector },
+      module: { smallBooks: changed(bare) },
       options,
       fixtures: 'test/contract/fixtures/no-auth',
     });
@@ -437,7 +488,12 @@ describe('the connector contract suite on faults', () => {
   it('gives a record that two adapters give with different ids', async () => {
     const full = fullBooks().target;
     const faults = await runConnectorContract({
-      module: { fullBooks: changed(renumbered, full.connector) },
+      module: {
+        fullBooks: changed(
+          renumbered,
+          changed(contactsAndLedger, full.connector),
+        ),
+      },
       options: full.options,
       fixtures: 'test/contract/fixtures/full-books',
     });

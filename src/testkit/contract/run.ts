@@ -7,6 +7,7 @@ import type { Issue } from '../../runtime/enforce';
 import { checkAnswer } from './answers';
 import type { Subject } from './answers';
 import { withCompany } from './company';
+import { checkDeclared } from './declared';
 import { checkDelay } from './delay';
 import { checkConfigure } from './configure';
 import { connectorOf } from './exports';
@@ -150,6 +151,7 @@ async function checkCases(
   return [
     ...(await eachCase(subject, cases, checkAnswer)),
     ...strangers(subject, cases),
+    ...checkDeclared(subject.configured.adapters, cases),
     ...(await eachAdapter(subject, cases, checkPages)),
     ...(await eachAdapter(subject, cases, checkRequests)),
     ...(await checkRefreshes(subject, loaded)),

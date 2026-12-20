@@ -172,6 +172,21 @@ async function checkFirst(
       ];
 }
 
+/** Each object of the adapter with list fixtures, none of whose pages has a next cursor. */
+function unpaged(subject: Subject, paged: readonly Paged[]): readonly Issue[] {
+  const objects = new Set(paged.map(({ one }) => one.object));
+  const firsts = new Set(
+    paged.filter(({ more }) => more).map(({ one }) => one.object),
+  );
+  return [...objects]
+    .filter(object => !firsts.has(object))
+    .map(object => ({
+      path: `fixtures/${subject.adapter.id}/${object}`,
+      message:
+        'No `list` fixture has a page with a next cursor, which check 3 needs.',
+    }));
+}
+
 /** Walks each list fixture with a next cursor, with a last page of the same object. */
 export async function checkPages(
   subject: Subject,
@@ -183,5 +198,5 @@ export async function checkPages(
       .filter(({ more }) => more)
       .map(async first => await checkFirst(subject, paged, first)),
   );
-  return found.flat();
+  return [...unpaged(subject, paged), ...found.flat()];
 }
