@@ -40,6 +40,13 @@ Default limits below are starting values in each adapter. The `limits` argument 
   on as complete.
 - Unsettled: the exact concurrency limit (the sandbox answered about 6 parallel calls and refused the rest with 429;
   the developer page gives 10); what a 403 under load means (seen once, body not captured).
+- Ledger lines: from the General Ledger report, accrual basis, one calendar month per request (the docs state no row
+  limit and no paging for reports); the cursor holds the first day of the next month. A line is in the home currency
+  (`amount` equals `homeAmount`) and `tracking` is empty: `tracking` is listed as not readable. The report has no
+  posting id, so a line's id is built from transaction type, transaction id, account, side and amount, with a count
+  for equal postings. The source type is read from the display text of the transaction type; any other text is
+  `other`. Unsettled: foreign currency amounts in a multicurrency company; the tracking columns in a company with
+  classes or locations; whether the transaction type text is translated.
 
 ## 2. Xero (`xero`)
 
