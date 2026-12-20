@@ -26,6 +26,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
   CreditMemo, Payment, Bill, VendorCredit, BillPayment, JournalEntry.
 - Sync: queries filter on `MetaData.LastUpdatedTime` (`reliable`). Deletes from Change Data Capture, which reaches
   back 30 days: `deletedWithinDays: 30`.
+- Settled 2026-12-20 by sandbox calls: an Account's shown `LastUpdatedTime` can be up to a second later than the time
+  the filter compares. `>=` with the shown time leaves the account out; `=` and `>=` half a second earlier find it.
+  Customer, Vendor, Item, Invoice, Bill, JournalEntry and Payment are found by `>=` with their shown time. Every list
+  asks from one second before `modifiedSince` and drops the records shown as changed before it.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
   computed cross-check.
