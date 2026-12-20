@@ -1,15 +1,17 @@
 // The pack test: packs the package exactly as it would be published, checks its files against
 // the allow list (bin/pack-rules.mts), installs the packed file into an empty project, and
-// loads each entry point there with import and with require (test/consumer/load.mjs).
+// loads each entry point there with import and with require (test/consumer/load.mjs). Then it
+// runs there the examples of the website's overview page (bin/example-rules.mts).
 // npm prefers its cache, and fetches from the registry only what the cache lacks: the one
 // dependency, zod, has an exact version in package.json.
 // `npm run test:pack` runs it.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmdirSync,
@@ -20,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { exampleFault, examplePrograms } from './example-rules.mts';
 import { Manifest, packProblems } from './pack-rules.mts';
 
 const Packed = z.tuple([
@@ -30,6 +33,10 @@ const Packed = z.tuple([
 ]);
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const examples = join(root, 'site', 'pages', 'overview', 'examples');
+
+// A program that runs longer than this, in milliseconds, is stopped.
+const EXAMPLE_LIMIT = 10_000;
 
 function npm(args: readonly string[], cwd: string): string {
   return execFileSync('npm', args, { cwd, encoding: 'utf8' });
@@ -65,6 +72,44 @@ function installAndLoad(folder: string, file: string): void {
   });
 }
 
+// Runs every program of every example, in the order of the files' names, in the folder where
+// the package is installed. Returns what is wrong with each run that failed.
+function runExamples(folder: string): readonly string[] {
+  const files = readdirSync(examples)
+    .filter(file => file.endsWith('.md'))
+    .toSorted((one, other) => one.localeCompare(other));
+  const programs = files.flatMap(file =>
+    examplePrograms(file, readFileSync(join(examples, file), 'utf8')),
+  );
+  return programs
+    .map(program => {
+      writeFileSync(join(folder, 'example.mjs'), program.code);
+      const run = spawnSync(process.execPath, ['example.mjs'], {
+        cwd: folder,
+        encoding: 'utf8',
+        timeout: EXAMPLE_LIMIT,
+        killSignal: 'SIGKILL',
+      });
+      const failure =
+        run.status === 0
+          ? ''
+          : `exit ${String(run.status)}, signal ${String(run.signal)}`;
+      return exampleFault(program, {
+        failure,
+        stdout: run.stdout,
+        stderr: run.stderr,
+      });
+    })
+    .filter(fault => fault !== '');
+}
+
+function report(problems: readonly string[]): boolean {
+  for (const problem of problems) {
+    console.error(problem);
+  }
+  return problems.length === 0;
+}
+
 // The scratch folder is new and at least two levels below the root, and everything the test
 // writes is in its project folder. Deletes the project folder only when it is inside the
 // scratch folder, then the scratch folder, which rmdir removes only when it is empty.
@@ -88,16 +133,15 @@ function main(): number {
     const manifest = Manifest.parse(
       JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')),
     );
-    const problems = packProblems(files, manifest);
-    for (const problem of problems) {
-      console.error(problem);
-    }
-    if (problems.length > 0) {
+    if (!report(packProblems(files, manifest))) {
       return 1;
     }
     installAndLoad(folder, file);
+    if (!report(runExamples(folder))) {
+      return 1;
+    }
     console.log(
-      `The packed package holds ${String(files.length)} files and loads.`,
+      `The packed package holds ${String(files.length)} files, loads, and runs the examples.`,
     );
     return 0;
   } finally {

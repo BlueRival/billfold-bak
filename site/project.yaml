@@ -8,3 +8,5 @@ tag_line: billfold is a TypeScript library that unifies access to accounting sys
 summary: One TypeScript interface for many accounting systems, such as QuickBooks Online and Xero.
 repository: https://github.com/BlueRival/billfold
 license: MIT
+requirements:
+  Node.js: 22.18 or newer
