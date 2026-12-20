@@ -1,5 +1,6 @@
 // Check 3 of the connector contract suite (.agents/connector-contract.md section 10.1): a list
-// walks both of two pages and stops, and a cursor that comes back again ends the walk.
+// walks both of two pages and stops, and a cursor that comes back again ends the walk, unless the
+// next cursor comes from the request.
 
 import { z } from 'zod';
 import type { Answer } from '../fetch';
@@ -171,7 +172,9 @@ async function checkFirst(
       ]
     : [
         ...(await twoPages(subject, first, last)),
-        ...(await sameCursor(subject, first)),
+        ...(first.one.fixture.cursorFromRequest === true
+          ? []
+          : await sameCursor(subject, first)),
       ];
 }
 

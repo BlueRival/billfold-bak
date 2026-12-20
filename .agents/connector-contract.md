@@ -311,7 +311,9 @@ against the mock fetch:
    fixture whose page has a next cursor, with a list fixture of the same object whose page has none. It walks the list,
    answers the first request with the first fixture and every later request with the second, and checks that the walk
    gives the items of both pages after two requests. Then it answers every request with the first fixture, and checks
-   that the walk ends with `internal`.
+   that the walk ends with `internal`. It skips this second walk for a first page marked `cursorFromRequest`: when the
+   connector builds the next cursor from the request (a start position, a date window), the same answer twice cannot
+   repeat it.
 4. A write sends a request whose body matches the recorded expected request fixture. The suite runs each fixture of a
    `create`, `update`, `void` or `delete` with a success answer, which must have `request`, and checks that one of the
    requests it sends has that body: the same text when `request` is a string, else the same JSON.
@@ -357,6 +359,7 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
   input?: JsonValue,       // for a write: the unified argument the handler is called with
   id?: string,             // for get, update, void and delete: the id the handler is called with; '1' when left out
   complete?: true,         // for a list: the page holds every record, because the vendor answers every record in one page
+  cursorFromRequest?: true, // for a list: the next cursor comes from the request, not from the answer
   request?: JsonValue,     // for a write: the request the connector must send for `input`
   response: { status: number, headers: Record<string, string>, body: JsonValue },  // a string body is the raw text, so '' is no body; any other value is sent as JSON
   expected?: { code: ErrorCode, retryable: boolean, retryAfterMs?: number },  // required when status is not 2xx
