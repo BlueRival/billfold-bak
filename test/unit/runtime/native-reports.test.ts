@@ -55,7 +55,11 @@ describe('the reports an adapter reads from its vendor', () => {
   it('gives undefined, and calls nothing, when the adapter has no handler', async () => {
     const { native, operations } = setup();
     expect(
-      await native.trial_balance({ kind: 'trial_balance', ...day }),
+      await native.trial_balance({
+        kind: 'trial_balance',
+        ...day,
+        fiscalYearStart: start,
+      }),
     ).toEqual(ok(undefined));
     expect(operations).toEqual(['report.trial_balance']);
   });
@@ -97,6 +101,7 @@ describe('the reports an adapter reads from its vendor', () => {
     const result = await native.trial_balance({
       kind: 'trial_balance',
       ...day,
+      fiscalYearStart: start,
     });
     expect(result.ok || result.error.code).toBe('response_invalid');
     expect(logger.entries.map(entry => entry.event)).toEqual([

@@ -103,7 +103,7 @@ function nativeFor(setup: Setup, asked: Recorder): NativeReader {
   const { trial_balance, profit_and_loss, balance_sheet } = setup.native ?? {};
   return {
     trial_balance: async request => {
-      asked.native(`trial_balance:${request.basis}`);
+      asked.native(`trial_balance:${request.basis}:${request.fiscalYearStart}`);
       return await (trial_balance ?? none)(request);
     },
     profit_and_loss: async request => {
@@ -416,7 +416,7 @@ describe('the reports a vendor computes', () => {
     );
     expect(read.asked.ledger).toEqual([]);
     expect(read.asked.native).toEqual([
-      'trial_balance:accrual',
+      'trial_balance:accrual:2026-07-01',
       'profit_and_loss:accrual',
       'balance_sheet:accrual:2026-07-01',
     ]);

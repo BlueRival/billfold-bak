@@ -61,14 +61,17 @@ export type ReportRequestOf<K extends NativeReportKind> = Extract<
   { kind: K }
 >;
 
+/** Given with the reports of one day, for a vendor that closes each fiscal year. */
+export interface InFiscalYear {
+  /** The first day of the fiscal year that holds `asOf`. */
+  readonly fiscalYearStart: LocalDate;
+}
+
 /** What a handler is asked for each report. */
 export interface NativeRequests {
-  readonly trial_balance: ReportRequestOf<'trial_balance'>;
+  readonly trial_balance: ReportRequestOf<'trial_balance'> & InFiscalYear;
   readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
-  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & {
-    /** The first day of the fiscal year that holds `asOf`. */
-    readonly fiscalYearStart: LocalDate;
-  };
+  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & InFiscalYear;
 }
 
 /**

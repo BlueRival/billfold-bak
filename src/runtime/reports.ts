@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { Clock } from '../contract/clock';
 import type {
+  InFiscalYear,
   NativeBalances,
   NativeReportKind,
   NativeReportOf,
@@ -369,11 +370,11 @@ const layoutSheet = (
   request: ReportRequestOf<'balance_sheet'>,
 ): BalanceSheet => balanceSheetOf({ ...sheet, balances }, request);
 
-/** What a balance sheet handler is asked: the request and the start of its fiscal year. */
-const sheetRequest = (
-  request: ReportRequestOf<'balance_sheet'>,
+/** What a handler of the reports of one day is asked: the request and the start of its fiscal year. */
+const onDay = <R extends { readonly asOf: LocalDate }>(
+  request: R,
   { fiscalYearStartMonth, fiscalYearStartDay }: CompanyInfo,
-): NativeRequests['balance_sheet'] => ({
+): R & InFiscalYear => ({
   ...request,
   fiscalYearStart: fiscalYearStart(
     request.asOf,
@@ -382,37 +383,45 @@ const sheetRequest = (
   ),
 });
 
+/** The trial balance, read from the vendor when it can, computed otherwise. */
+const trialReport =
+  (context: Context): Reports['trialBalance'] =>
+  async value =>
+    await statement(
+      context,
+      { schema: TRIAL, value: { ...value, kind: 'trial_balance' } },
+      {
+        period: untilAsOf,
+        compute: trialBalance,
+        read: async (request, { company }) =>
+          await context.sources.native.trial_balance(onDay(request, company)),
+        layout: layoutTrial,
+      },
+    );
+
+/** The balance sheet, read from the vendor when it can, computed otherwise. */
+const sheetReport =
+  (context: Context): Reports['balanceSheet'] =>
+  async value =>
+    await statement(
+      context,
+      { schema: SHEET, value: { ...value, kind: 'balance_sheet' } },
+      {
+        period: untilAsOf,
+        compute: balanceSheet,
+        read: async (request, { company }) =>
+          await context.sources.native.balance_sheet(onDay(request, company)),
+        layout: layoutSheet,
+      },
+    );
+
 /** The reports of the balances on one day. */
-function dayReports(
+const dayReports = (
   context: Context,
-): Pick<Reports, 'trialBalance' | 'balanceSheet'> {
-  const { native } = context.sources;
-  return {
-    trialBalance: async value =>
-      await statement(
-        context,
-        { schema: TRIAL, value: { ...value, kind: 'trial_balance' } },
-        {
-          period: untilAsOf,
-          compute: trialBalance,
-          read: async request => await native.trial_balance(request),
-          layout: layoutTrial,
-        },
-      ),
-    balanceSheet: async value =>
-      await statement(
-        context,
-        { schema: SHEET, value: { ...value, kind: 'balance_sheet' } },
-        {
-          period: untilAsOf,
-          compute: balanceSheet,
-          read: async (request, { company }) =>
-            await native.balance_sheet(sheetRequest(request, company)),
-          layout: layoutSheet,
-        },
-      ),
-  };
-}
+): Pick<Reports, 'trialBalance' | 'balanceSheet'> => ({
+  trialBalance: trialReport(context),
+  balanceSheet: sheetReport(context),
+});
 
 /** The reports of what moved in a period. */
 function periodReports(
