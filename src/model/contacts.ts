@@ -18,6 +18,7 @@ const ContactFields = {
   currency: CurrencyCode.exactOptional(),
   /** The company's own reference for this contact. */
   accountNumber: z.string().exactOptional(),
+  /** Read back in the order of their kinds: billing, shipping, other. */
   addresses: z.array(Address).readonly(),
 };
 

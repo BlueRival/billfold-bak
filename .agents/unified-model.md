@@ -149,7 +149,7 @@ export const Contact = z.object({
   taxNumber: z.string().optional(),
   currency: CurrencyCode.optional(),
   accountNumber: z.string().optional(),     // the company's own reference for this contact
-  addresses: z.array(Address).readonly(),
+  addresses: z.array(Address).readonly(),  // read back in the order of their kinds: billing, shipping, other
 }).readonly();
 export const ContactCreate = /* Contact without RecordMeta and status */;
 
