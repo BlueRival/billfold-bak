@@ -71,8 +71,20 @@ type Allocated = {
   readonly allocations: readonly PaymentAllocation[];
 };
 
+const CREDITS: readonly z.infer<typeof PaidDocument>[] = [
+  'credit_note',
+  'vendor_credit',
+];
+
+// A credit used for a document pays part of it, so it counts against the documents and not the amount.
 const isCovered = ({ amount, allocations }: Allocated): boolean =>
-  allocations.reduce((sum, part) => sum + part.amount, 0) <= amount;
+  allocations.reduce(
+    (sum, part) =>
+      CREDITS.includes(part.documentType)
+        ? sum - part.amount
+        : sum + part.amount,
+    0,
+  ) <= amount;
 const NOT_COVERED = {
   path: ['allocations'],
   message: 'The allocations come to more than the amount of the payment.',

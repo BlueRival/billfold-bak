@@ -295,7 +295,8 @@ const PaymentBase = {
 export const Payment = z.object(PaymentBase).readonly();       // from a customer; allocations to invoice or credit_note
 export const BillPayment = z.object(PaymentBase).readonly();   // to a vendor; allocations to bill or vendor_credit
 // PaymentCreate and BillPaymentCreate: no RecordMeta, status, unallocated. A refine checks allowed documentType
-// per kind and that allocations do not exceed amount.
+// per kind and that allocations do not exceed amount. Allocations to credit_note and vendor_credit count as negative:
+// a credit used for a document pays part of it, so a payment of 0 may use a credit of 100 for an invoice of 100.
 ```
 
 ## 7. Journals and ledger lines

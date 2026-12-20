@@ -50,6 +50,22 @@ describe('PaymentCreate', () => {
     ]);
   });
 
+  it.each([
+    ['a payment', PaymentCreate, 'invoice', 'credit_note'],
+    ['a bill payment', BillPaymentCreate, 'bill', 'vendor_credit'],
+  ])(
+    'counts a credit used in %s against the documents it pays',
+    (_what, schema, paid, credit) => {
+      const used = { ...payment(to(paid, 100), to(credit, 100)), amount: 0 };
+      const over = payment(to(paid, 1101), to(credit, 100));
+      expect([
+        schema.safeParse(used).success,
+        schema.safeParse(payment(to(paid, 1100), to(credit, 100))).success,
+        schema.safeParse(over).success,
+      ]).toEqual([true, true, false]);
+    },
+  );
+
   it('names the allocation of the wrong kind', () => {
     const input = payment(to('invoice', 1), to('bill', 1));
     expect(PaymentCreate.safeParse(input).error?.issues).toMatchObject([
