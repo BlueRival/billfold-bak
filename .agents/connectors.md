@@ -313,6 +313,27 @@ Default limits below are starting values in each adapter. The `limits` argument 
     (sandbox call), read as `rejected`.
   - An account number another contact holds, archived ones included, is refused: "The Account Number already exists"
     (sandbox call), read as `rejected`.
+- Document writes (invoices, bills, credit notes, vendor credits), decided 2026-12-20 (#106):
+  - Create is `PUT Invoices` or `PUT CreditNotes` with the Type of the kind; update is `POST {path}/{id}`, after a
+    read of the document. Every write sends `unitdp=4` and a new `Idempotency-Key`; writes are `retrySafe`.
+  - `post` true sends Status AUTHORISED, false sends DRAFT. Void posts Status VOIDED, after a read (Xero refuses
+    VOIDED on a draft with 400 "Invoice not of valid status for modification", read as `rejected`). Delete posts
+    Status DELETED after a read; Xero answers the deleted document, which reads as not found, so that answer is
+    success. A document already deleted gives `not_found`.
+  - Written: number (255), contactId, issueDate, dueDate, currency, exchangeRate (sent as CurrencyRate, foreign per
+    base, so 1/exchangeRate), taxMode (LineAmountTypes Exclusive, Inclusive, NoTax), reference (255), lines:
+    description (4000), item, accountId (AccountID), quantity, unitPrice, discountPercent (DiscountRate), amount,
+    taxRateId (TaxType), taxAmount, tracking by category and option ids (Xero adds the names).
+  - An item is sent by its code: Xero dropped `Item: {ItemID}` without an error and kept ItemCode (sandbox call). The
+    connector reads each distinct item once (`GET Items/{id}`); an id no item has is `rejected` at
+    `lines.N.itemId`.
+  - Xero refuses an AUTHORISED invoice or bill without a DueDate (400 "The document DueDate field must be
+    specified."). A field case cannot name `post` (cases name read fields only), so dueDate is required on create
+    for invoices and bills, drafts included.
+  - Discounts: ACCPAYCREDIT with a DiscountRate was refused (400 "The document total does not equal the sum of the
+    lines."); the invoices page says discounts are for ACCREC only. Bills and vendor credits do not write
+    `lines.discountPercent`.
+  - Not written: memo (Xero has no document memo the connector reads), and credit allocations (#109).
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
