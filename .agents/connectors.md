@@ -24,6 +24,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
   `vendor:<id>`.
 - Objects: Account, Customer, Vendor, Item, TaxCode/TaxRate (read), Class, Department (tracking, read), Invoice,
   CreditMemo, Payment, Bill, VendorCredit, BillPayment, JournalEntry.
+- Kinds with no unified equivalent, left out of lists and `not_found` on `get` (decided on #7): Non-Posting accounts
+  (any AccountType the account map does not name), and items of the types Category, Group, Bundle, Other Charge,
+  Discount and any other type than Inventory, NonInventory and Service.
 - Sync: queries filter on `MetaData.LastUpdatedTime` (`reliable`). Deletes from Change Data Capture, which reaches
   back 30 days: `deletedWithinDays: 30`.
 - Settled 2026-12-20 by sandbox calls: an Account's shown `LastUpdatedTime` can be up to a second later than the time
