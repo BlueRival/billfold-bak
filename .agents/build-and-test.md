@@ -1,0 +1,154 @@
+# Build, packaging and tests
+
+## 1. Toolchain
+
+- Work on Billfold uses Node.js 26, the version in `.nvmrc`.
+- Users of the package: every Node.js line that the Node.js project still maintains, from one code base (release
+  schedule: https://github.com/nodejs/Release). Today that is 22 (from 22.18.0), 24 and 26. A line is added to
+  `engines`, CI and the README when it is released, and dropped when it reaches its end of life: 22 on 2027-04-30,
+  and 27 is added from 2027-04-22.
+- If Node.js makes a breaking change to an API Billfold uses, Billfold keeps at most one line from before the change,
+  and drops it as soon as the two newest lines both have the API after the change.
+- Core is the package at the root of the repo. Each connector is an npm workspace in `connectors/<id>/`; the
+  `workspaces` entry is added with the first connector.
+- TypeScript, compiled by `tsc` only. No bundler. Node.js runs the development scripts (`.mts`) as they are.
+
+## 2. Dependencies
+
+Every version is exact, never a range, and `package-lock.json` is committed.
+
+Runtime:
+
+| Package | Used by | Why |
+|---|---|---|
+| `zod` | core, connectors | Schemas and runtime validation. |
+
+Development (root `devDependencies`):
+
+| Package | Why |
+|---|---|
+| `typescript` | Compiler. |
+| `vitest`, `@vitest/coverage-v8` | Tests and coverage. |
+| `fast-check` | Property tests, for example money conversion. |
+| `oxlint`, `oxlint-tsgolint` | Lint, including the rules that read types. |
+| `prettier` | Formatting. |
+| `husky` | Runs format, lint and type check before a commit. |
+| `@types/node` | Node types. |
+
+Nothing is added to these lists without the project owner's approval by name. No mock HTTP library: tests use the
+testkit's mock fetch.
+
+## 3. Package layout and output
+
+```
+package.json
+tsconfig.json            type check of everything, writes no files
+tsconfig.build.json      the build
+src/
+  index.ts, index.mts    entry point for require, and for import
+  testkit/
+connectors/<id>/         one package per connector, from M5 on
+lint/                    our own lint rules and checks
+bin/                     build and metrics scripts
+test/
+dist/                    build output, not committed
+```
+
+- The library is compiled once, to CommonJS. `package.json` has no `"type"`.
+- Each entry point has an `.mts` file beside its `.ts` file that hands on the same exports, so `import` and `require`
+  in one process share one copy of the library. A second, ESM copy would give two copies of every class.
+- Each entry point in `architecture.md` section 1 has an `exports` entry of this shape, added when the entry point
+  exists:
+
+```json
+{
+  ".": {
+    "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
+    "require": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  }
+}
+```
+
+`npm run build` removes `dist`, then runs `tsc -p tsconfig.build.json` once.
+
+## 4. TypeScript configuration
+
+`tsconfig.json` holds the compiler options and is the one place for them. `module` is `node20`, `target` and `lib` are
+ES2023, and every strict option in `AGENTS.md` is on. `fetch` and the other web globals come from `@types/node`.
+
+## 5. Lint rules
+
+`.oxlintrc.json` holds the rules. Warnings fail.
+
+- The type-aware rules are on. `any`, type assertions and `!` are errors.
+- Our own rules, in `lint/rules.mts`: `billfold/no-recursion` (a function that calls itself by name; calls through
+  `this` and mutual recursion inside one file are caught in review), `billfold/no-unknown`,
+  `billfold/cognitive-complexity` (at most 10), `billfold/strict`.
+- Size limits for library code and scripts: complexity 8, depth 3, 30 lines per function, 3 parameters, 15
+  statements, 500 lines per file.
+- The library does not read `process.env`, `Date.now` or `Math.random`. They are passed in.
+- No import cycles. Core may not import a connector, and connectors import core only as `billfold` and
+  `billfold/connector`, and never each other. The rule for this is added with the first connector.
+- `lint/suppressions.mts` fails on a comment that switches a lint rule or the type check off.
+- `lint/ascii.mts` fails on a character outside ASCII in any text file of the repo.
+
+## 6. Tests
+
+Layers:
+
+1. Unit tests next to each module's concern, in `test/unit/`. Pure functions with plain values; runtime parts with
+   the mock fetch and the fake clock. Examples: money conversion, cursor encoding, retry delay computation, limiter
+   window math, credential refresh with a mock `updateCredentials`, each mapper with each fixture.
+2. Contract tests in `test/contract/`: core runtime with the testkit's fake connector; each real connector with
+   `runConnectorContract` and its fixtures, and `runClientSuite` (`connector-contract.md` section 10).
+3. Package tests: `npm run typecheck:package` builds the package, type checks the files in `test/consumer/` that load
+   it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
+   compile.
+4. Live tests (`test/live/`, `npm run test:live`): opt-in, against vendor sandboxes, need env vars named in each
+   connector's README. They settle unsettled specifics and record new fixtures (scrubbed). Never run in `npm test` or
+   in CI by default.
+
+Required cases for credential refresh (core), each with a fake clock and a mock `updateCredentials` over one saved text:
+
+- two calls at once on one handle cause one vendor refresh;
+- two handles with the same saved credentials, and a mock that locks, cause one vendor refresh, and both end with the new
+  token;
+- a `401` on a token that has not expired causes one vendor refresh and one retry;
+- when the vendor refuses, the saved text is unchanged and the call returns `auth_required`;
+- when `updateCredentials` throws, the call returns `unavailable` and the next call tries again.
+
+Required cases for computed reports: a fixed set of ledger lines with known totals across two fiscal years, checking
+trial balance balances, P&L net income, balance sheet equation (assets = liabilities + equity including retained and
+current earnings), opening and closing GL balances, aging buckets on boundaries (0, 1, 30, 31, 90, 91 days).
+
+Speed: the whole `npm test` stays under 10 seconds on a laptop; any single test over 100 ms is a defect. No real
+timers, network or file system writes in unit tests.
+
+Coverage: the threshold in `vitest.config.mts` is 100 percent of lines, branches, functions and statements.
+
+## 7. Metrics
+
+`metrics.json` at the root holds: line and branch coverage, test count, test run time, lint warning count
+(target zero), unpacked package size (`npm pack --dry-run`; the compressed size differs between machines).
+`npm run metrics` measures and fails when any metric is worse than recorded, except the run time of the tests: that
+depends on the machine, so it is reported and does not fail. `npm run metrics -- --update` moves the bar of each metric
+that is better, in the same commit.
+
+## 8. CI
+
+GitHub Actions workflow (`.github/workflows/ci.yml`), on pull request and on push to main. Tests run on the oldest
+supported Node.js version and on every supported line (section 1). Lint, type checks and metrics run on the version in `.nvmrc`.
+Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do not run there.
+
+## 9. Release
+
+Each package has its own semantic version. Versions 0.0.x are test releases: the owner has approved publishing them as
+needed to test packaging and deployment. Version 0.1.0 is the first real release, not before M12, and is the owner's
+decision; it is published with npm provenance from CI. The release tool is proposed in M12 for the owner's approval.
+
+## 10. Documentation
+
+- Root `README.md`: what Billfold is, a short host example in TypeScript and in plain JavaScript, the connector list with
+  a capability table generated from the adapters by a script (`npm run docs:capabilities`), and the license.
+- Each connector's `README.md`: app registration steps at the vendor, config fields, scopes, limits, known gaps.
+- TSDoc on every public export.

@@ -1,0 +1,6 @@
+node_modules
+coverage
+dist
+# The tables and the code of the specification are laid out by hand.
+.agents
+AGENTS.md

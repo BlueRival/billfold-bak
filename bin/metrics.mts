@@ -1,0 +1,164 @@
+// Measures the health of the repository and compares it with the bars in metrics.json. Fails
+// when a metric is worse than its bar. The run time of the tests depends on the machine, so
+// it is reported and fails nothing. The size of the package ratchets only from version 1.0.0,
+// so before that it is reported and fails nothing. With --update the bar of each metric that
+// is better moves.
+// test/bin/metrics.test.mts runs the comparison on made-up numbers.
+
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+const Metrics = z
+  .strictObject({
+    lineCoverage: z.number(),
+    branchCoverage: z.number(),
+    testCount: z.number(),
+    testSeconds: z.number(),
+    lintWarnings: z.number(),
+    packageBytes: z.number(),
+  })
+  .readonly();
+export type Metrics = z.infer<typeof Metrics>;
+
+const Name = Metrics.unwrap().keyof();
+type Name = z.infer<typeof Name>;
+
+const HIGHER_IS_BETTER: readonly Name[] = [
+  'lineCoverage',
+  'branchCoverage',
+  'testCount',
+];
+const DEPENDS_ON_THE_MACHINE: readonly Name[] = ['testSeconds'];
+const RATCHETS_FROM_1_0_0: readonly Name[] = ['packageBytes'];
+
+type Comparison = {
+  readonly worse: readonly Name[];
+  readonly better: readonly Name[];
+};
+
+/** Which measured metrics are worse than their bars, and which are better. */
+export function compare(bars: Metrics, measured: Metrics): Comparison {
+  const gain = (name: Name): number =>
+    HIGHER_IS_BETTER.includes(name)
+      ? measured[name] - bars[name]
+      : bars[name] - measured[name];
+  return {
+    worse: Name.options.filter(name => gain(name) < 0),
+    better: Name.options.filter(name => gain(name) > 0),
+  };
+}
+
+/** The worse metrics that fail the run, for a package at this version. */
+export function failing(
+  worse: readonly Name[],
+  version: string,
+): readonly Name[] {
+  const major = Number(version.split('.')[0]);
+  return worse.filter(
+    name =>
+      !DEPENDS_ON_THE_MACHINE.includes(name) &&
+      (major >= 1 || !RATCHETS_FROM_1_0_0.includes(name)),
+  );
+}
+
+const Share = z.object({ pct: z.number() });
+const Coverage = z.object({
+  total: z.object({ lines: Share, branches: Share }),
+});
+const TestRun = z.object({
+  numTotalTests: z.number(),
+  startTime: z.number(),
+  testResults: z.array(z.object({ endTime: z.number() })),
+});
+const LintRun = z.object({ diagnostics: z.array(z.object({})) });
+const Packed = z.tuple([z.object({ unpackedSize: z.number() })]);
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const barsFile = join(root, 'metrics.json');
+const PackageFile = z.object({ version: z.string() });
+
+type Tests = Pick<
+  Metrics,
+  'lineCoverage' | 'branchCoverage' | 'testCount' | 'testSeconds'
+>;
+
+function measureTests(): Tests {
+  const resultsFile = join(root, 'coverage', 'results.json');
+  execFileSync(
+    join(root, 'node_modules', '.bin', 'vitest'),
+    ['run', '--coverage', '--reporter=json', `--outputFile=${resultsFile}`],
+    { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] },
+  );
+  const summaryFile = join(root, 'coverage', 'coverage-summary.json');
+  const { total } = Coverage.parse(
+    JSON.parse(readFileSync(summaryFile, 'utf8')),
+  );
+  const run = TestRun.parse(JSON.parse(readFileSync(resultsFile, 'utf8')));
+  const end = Math.max(...run.testResults.map(file => file.endTime));
+  return {
+    lineCoverage: total.lines.pct,
+    branchCoverage: total.branches.pct,
+    testCount: run.numTotalTests,
+    testSeconds: Math.round((end - run.startTime) / 100) / 10,
+  };
+}
+
+// The linter's exit code is not 0 when it finds something, and that is counted here.
+function measureLint(): number {
+  const run = spawnSync(
+    join(root, 'node_modules', '.bin', 'oxlint'),
+    ['--format', 'json'],
+    { cwd: root, encoding: 'utf8' },
+  );
+  return LintRun.parse(JSON.parse(run.stdout)).diagnostics.length;
+}
+
+// The size of the files in the package. Its compressed size differs between machines.
+function measurePackage(): number {
+  const output = execFileSync(
+    'npm',
+    ['pack', '--dry-run', '--json', '--ignore-scripts'],
+    { cwd: root, encoding: 'utf8' },
+  );
+  return Packed.parse(JSON.parse(output))[0].unpackedSize;
+}
+
+function measure(): Metrics {
+  execFileSync(process.execPath, [join(root, 'bin', 'build.mts')], {
+    stdio: 'inherit',
+  });
+  return {
+    ...measureTests(),
+    lintWarnings: measureLint(),
+    packageBytes: measurePackage(),
+  };
+}
+
+// Prints each metric with its bar. Returns the exit code: 0 when none is worse.
+function main(update: boolean): number {
+  const bars = Metrics.parse(JSON.parse(readFileSync(barsFile, 'utf8')));
+  const measured = measure();
+  const { worse, better } = compare(bars, measured);
+  for (const name of Name.options) {
+    const verdict = worse.includes(name) ? ' WORSE' : '';
+    console.log(
+      `${name}: ${String(measured[name])} (bar ${String(bars[name])})${verdict}`,
+    );
+  }
+  if (update) {
+    const moved = better.map(name => [name, measured[name]]);
+    const next = Metrics.parse({ ...bars, ...Object.fromEntries(moved) });
+    writeFileSync(barsFile, `${JSON.stringify(next, null, 2)}\n`);
+  }
+  const { version } = PackageFile.parse(
+    JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')),
+  );
+  return failing(worse, version).length === 0 ? 0 : 1;
+}
+
+if (import.meta.main) {
+  process.exitCode = main(process.argv.includes('--update'));
+}
