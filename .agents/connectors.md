@@ -120,6 +120,36 @@ Default limits below are starting values in each adapter. The `limits` argument 
   AcctNum and TaxIdentifier become `accountNumber` and `taxNumber`; whether to send CurrencyRef on create in a
   multicurrency company (it cannot change after it is set).
 
+- Sandbox findings of 2026-12-19 (#7, #43, #45):
+  - Change Data Capture leaves out a change made in the second `changedSince` names, so the connector sends it one
+    second early.
+  - A transaction delete does not check the SyncToken. The connector reads the record first, which also answers
+    `not_found` (fault 610) before anything is sent. Transactions therefore have no optimistic concurrency on delete.
+  - Without multicurrency, a transaction sent in another currency or at another rate is saved in the home currency
+    with no rate and no error, and a rate of 1 reads back as nothing. Inspection lists the home currency only and
+    `exchangeRate` as not writable.
+  - A company over its plan's account limit answers fault -11283 on an account create.
+  - `AccountingInfoPrefs` (class and location tracking) is sent only by companies on the Plus plan.
+    Unsettled: what a company with only one of the two tracking preferences on sends; the connector treats each on
+    its own.
+  - An invoice line sent without an item is saved with item 1. So a sales line requires an item, and the testkit
+    gives line 1 an item when a line account cannot be written.
+  - A document created with no tax code and zero tax reads back as tax mode `none`.
+  - DocNumber and PaymentRefNum hold 21 characters; 22 is fault 6000 on a payment and 2050 on a document. PrivateNote
+    holds 4000.
+  - Fault 6270: an inventory item on a line dated before the item starts counting. Fault 6520: an inventory item line
+    on a bill without a quantity. Fault 6430: an account of the wrong type for a payment (an expense account to
+    deposit to, or to pay a check from). All three are `rejected`/`other`.
+  - An item with a cost and no expense account is fault 6000 on a bill, so such an item has no purchase side.
+  - A payment or bill payment line for more than the document still owes is cut to the balance with no error, and the
+    rest is left unapplied. The connector reads each document's balance first and refuses `over_allocated`, counting
+    earlier lines for the same document.
+  - A bill payment with no lines is fault 2020; the connector refuses it before sending.
+  - A bill payment of PayType Check accepts a credit card account and stores it. The connector chooses PayType from
+    the account's type: a credit card account pays by credit card, any other account by check.
+  - Payments and bill payments are created posted. A line pays an invoice or a bill; credits, vendor credits and
+    journal entries as allocations are not written yet (#19).
+
 ## 2. Xero (`xero`)
 
 - Notes: `vendors/xero.md`.
