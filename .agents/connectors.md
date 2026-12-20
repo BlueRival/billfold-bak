@@ -73,6 +73,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - The QuickBooks balance sheet folds the net income of every earlier fiscal year into the retained earnings account.
   The handler splits it out again with a profit and loss from 1900-01-01 to the day before the fiscal year starts,
   so `retainedEarnings` and the account's own balance come apart as the unified model has them.
+  The retained earnings account is the one with sub type `RetainedEarnings`; a company with none, or with more than
+  one, gives `response_invalid`. A statement group the handler does not know that holds an account also gives
+  `response_invalid`, so an amount is never dropped or placed with the wrong sign.
 - Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
   changes anything the connector reads or writes.
