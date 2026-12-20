@@ -1,0 +1,18 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "list",
+  "input": {
+    "from": "January"
+  },
+  "response": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "code": "E-DATES"
+    }
+  },
+  "expected": {
+    "code": "validation_failed",
+    "retryable": false
+  }
+}

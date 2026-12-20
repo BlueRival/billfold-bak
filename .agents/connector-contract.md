@@ -298,7 +298,10 @@ const faults = await runConnectorContract({
 ```
 
 `module` is the package's namespace, so check 11 can see every export. `fixtures` is the folder that holds one folder per
-adapter. It runs `checkConnector`, and then, for each adapter and each declared operation, against the mock fetch:
+adapter. Every operation that an adapter's capabilities declare for an object needs a fixture with a success answer,
+and a `list` also needs one whose page has a next cursor, for check 3. Each one missing is a fault at
+`fixtures/<adapter>/<object>`. The suite runs `checkConnector`, and then, for each adapter and each declared operation,
+against the mock fetch:
 
 1. A success response from fixtures maps to a value that passes the unified read schema.
 2. Every error fixture classifies to its expected error code and retryability.
