@@ -28,6 +28,7 @@ import type {
 import { err, ok } from '../model/result';
 import type { Result } from '../model/result';
 import { agedFromVendor, agedReport } from '../reports/aging';
+import type { AgingSource } from '../reports/aging';
 import { balanceSheet, balanceSheetOf } from '../reports/balance-sheet';
 import { balancesFrom } from '../reports/balances';
 import type { Balances } from '../reports/balances';
@@ -81,7 +82,11 @@ export interface ReportSources {
   readonly accounts: Pick<Records<'account'>, 'all'>;
   readonly contacts: Pick<Records<'contact'>, 'all'>;
   readonly invoices: Pick<Records<'invoice'>, 'all'>;
+  readonly creditNotes: Pick<Records<'credit_note'>, 'all'>;
+  readonly payments: Pick<Records<'payment'>, 'all'>;
   readonly bills: Pick<Records<'bill'>, 'all'>;
+  readonly vendorCredits: Pick<Records<'vendor_credit'>, 'all'>;
+  readonly billPayments: Pick<Records<'bill_payment'>, 'all'>;
   readonly ledgerLines: Pick<LedgerLines, 'all'>;
 }
 
@@ -308,25 +313,58 @@ interface AgedRequest {
 
 type AgedKind = AgedReport['kind'];
 
-/** Where an aged report comes from: the vendor, or else the open documents. */
-interface AgingSources<K extends AgedKind> {
+/** Every item of one list. */
+interface Listed<T> {
+  readonly all: () => AsyncGenerator<Result<T>, void, undefined>;
+}
+
+type OpenItems = Pick<AgingSource, 'documents' | 'credits' | 'payments'>;
+
+/** The lists that core ages: what is owed, what is credited, and what is paid. */
+interface OpenLists {
+  readonly documents: Documents;
+  readonly credits: Listed<OpenItems['credits'][number]>;
+  readonly payments: Listed<OpenItems['payments'][number]>;
+}
+
+/** Where an aged report comes from: the vendor, or else the open lists. */
+interface AgingSources<K extends AgedKind> extends OpenLists {
   readonly native: (
     request: ReportRequestOf<K>,
   ) => Promise<Result<NativeAging | undefined>>;
-  readonly documents: Documents;
 }
 
-/** Ages the open documents as of today. */
+/** Every item of the open lists, or the first failure. */
+async function openOf(lists: OpenLists): Promise<Result<OpenItems>> {
+  const documents = await collect(lists.documents.all());
+  if (!documents.ok) {
+    return documents;
+  }
+  const credits = await collect(lists.credits.all());
+  if (!credits.ok) {
+    return credits;
+  }
+  const payments = await collect(lists.payments.all());
+  return payments.ok
+    ? ok({
+        documents: documents.value,
+        credits: credits.value,
+        payments: payments.value,
+      })
+    : payments;
+}
+
+/** Ages what is open as of today. */
 async function computedAging(
   context: Context,
   request: AgedRequest,
-  documents: Documents,
+  lists: OpenLists,
 ): Promise<Result<AgedReport>> {
   const company = await companyToday(context, request.asOf);
   if (!company.ok) {
     return company;
   }
-  const found = await collect(documents.all());
+  const found = await openOf(lists);
   if (!found.ok) {
     return found;
   }
@@ -334,8 +372,8 @@ async function computedAging(
   return names.ok
     ? agedReport({
         ...request,
+        ...found.value,
         currency: company.value.homeCurrency,
-        documents: found.value,
         names: names.value,
       })
     : names;
@@ -376,7 +414,7 @@ async function aged<K extends AgedKind>(
     return given;
   }
   return given.value === undefined
-    ? await computedAging(context, request.value, from.documents)
+    ? await computedAging(context, request.value, from)
     : await vendorAging(context, request.value, given.value);
 }
 
@@ -498,16 +536,27 @@ function periodReports(
   };
 }
 
-/** The reports of one company, computed from the records of its connection. */
-export function createReports(
-  sources: ReportSources,
-  settings: ReportSettings,
-): Reports {
-  const context = { sources, settings };
+/** What customers owe and what they have in credit. */
+const receivable = (sources: ReportSources): OpenLists => ({
+  documents: sources.invoices,
+  credits: sources.creditNotes,
+  payments: sources.payments,
+});
+
+/** What the company owes vendors and what it has in credit with them. */
+const payable = (sources: ReportSources): OpenLists => ({
+  documents: sources.bills,
+  credits: sources.vendorCredits,
+  payments: sources.billPayments,
+});
+
+/** The two aged reports: from the vendor when it ages, else from what is open. */
+function agedReports(
+  context: Context,
+): Pick<Reports, 'agedReceivables' | 'agedPayables'> {
+  const { sources, settings } = context;
   const { capabilities } = settings;
   return {
-    ...dayReports(context),
-    ...periodReports(context),
     agedReceivables: async value =>
       await aged(
         context,
@@ -516,16 +565,26 @@ export function createReports(
           { ...value, kind: 'aged_receivables' },
           capabilities,
         ),
-        {
-          native: sources.native.aged_receivables,
-          documents: sources.invoices,
-        },
+        { native: sources.native.aged_receivables, ...receivable(sources) },
       ),
     agedPayables: async value =>
       await aged(
         context,
         permit(PAYABLES, { ...value, kind: 'aged_payables' }, capabilities),
-        { native: sources.native.aged_payables, documents: sources.bills },
+        { native: sources.native.aged_payables, ...payable(sources) },
       ),
+  };
+}
+
+/** The reports of one company, computed from the records of its connection. */
+export function createReports(
+  sources: ReportSources,
+  settings: ReportSettings,
+): Reports {
+  const context = { sources, settings };
+  return {
+    ...dayReports(context),
+    ...periodReports(context),
+    ...agedReports(context),
   };
 }

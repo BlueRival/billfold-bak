@@ -19,8 +19,8 @@ const REPORT_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
   profit_and_loss: ['account', 'ledger_line'],
   balance_sheet: ['account', 'ledger_line'],
   general_ledger: ['account', 'ledger_line'],
-  aged_receivables: ['invoice', 'contact'],
-  aged_payables: ['bill', 'contact'],
+  aged_receivables: ['invoice', 'credit_note', 'payment', 'contact'],
+  aged_payables: ['bill', 'vendor_credit', 'bill_payment', 'contact'],
 };
 
 /** What core needs to lay out a report that the vendor computes. */
