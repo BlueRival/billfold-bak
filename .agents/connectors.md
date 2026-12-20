@@ -371,6 +371,15 @@ Default limits below are starting values in each adapter. The `limits` argument 
     the DELETE answers 200; the void after it answers VOIDED.
   - Unsettled: whether one PUT with several allocations is applied all or nothing, so one PUT per allocation is
     sent.
+- Records a document write names, decided 2026-12-20 (#117):
+  - Sandbox calls, each a draft `PUT Invoices`: an unknown `AccountID` is accepted and removed from the line with
+    only a warning; an unknown `TrackingOptionID` is accepted and dropped with no warning; an unknown contact or
+    `TaxType` is refused (ValidationException) without naming the field. `GET TaxRates/{unknown}` answers 404.
+  - So before a document create or update, the adapter reads each distinct contact, account, tax rate (by its
+    code) and tracking category the input names, once each, in field order. One not there, or a tracking option its
+    category does not hold, is `rejected` (`other`) at its field (`contactId`, `lines.N.accountId`,
+    `lines.N.taxRateId`, `lines.N.tracking.M.optionId`) and nothing is sent. Any other failure of a read is answered
+    as it is. Items were already read for their codes.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
