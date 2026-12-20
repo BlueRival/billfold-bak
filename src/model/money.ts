@@ -44,6 +44,11 @@ const DIGITS: ReadonlyMap<string, number> = new Map(
   ),
 );
 
+/** The number of digits after the decimal point in the currency, if it has amounts. */
+export function digitsOf(currency: CurrencyCode): number | undefined {
+  return DIGITS.get(currency);
+}
+
 const refuse = (path: string, message: string): Result<never> =>
   err(createError('validation_failed', { issues: [{ path, message }] }));
 

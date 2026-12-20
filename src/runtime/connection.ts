@@ -4,9 +4,12 @@ import type { Capabilities } from '../model/operations';
 import type { CurrencyCode } from '../model/primitives';
 import { ok } from '../model/result';
 import type { Result } from '../model/result';
-import type { Caller } from './call';
+import type { CallOptions, Caller } from './call';
+import { createNativeReader } from './native-reports';
 import { createLedger, createRecords } from './records';
 import type { LedgerLines, ReadHome, Records } from './records';
+import { createReports } from './reports';
+import type { ReportSources, Reports } from './reports';
 import { validateAnswer } from './validate';
 
 /** A handle to the books of one company. */
@@ -26,18 +29,24 @@ export interface Connection {
   readonly journalEntries: Records<'journal_entry'>;
   readonly ledgerLines: LedgerLines;
   readonly company: {
-    readonly get: () => Promise<Result<CompanyInfo>>;
+    readonly get: (options?: CallOptions) => Promise<Result<CompanyInfo>>;
   };
+  /** The financial reports. Each one this connection cannot make gives `unsupported`. */
+  readonly reports: Reports;
   /** Says what this connection can do, down to the field. The rest gives `unsupported`. */
   readonly capabilities: () => Capabilities;
 }
 
 const GET_COMPANY = 'company.get';
 
-async function getCompany(caller: Caller): Promise<Result<CompanyInfo>> {
+async function getCompany(
+  caller: Caller,
+  { signal }: CallOptions,
+): Promise<Result<CompanyInfo>> {
   const { logger } = caller.services;
   return await caller.run({
     operation: GET_COMPANY,
+    signal,
     plan: () =>
       ok({
         work: async ({ adapter, ctx }) => {
@@ -54,11 +63,11 @@ async function getCompany(caller: Caller): Promise<Result<CompanyInfo>> {
 /** Reads the home currency when it is first needed. It never changes after that. */
 function homeReader(caller: Caller): ReadHome {
   let home: CurrencyCode | undefined;
-  return async () => {
+  return async options => {
     if (home !== undefined) {
       return ok(home);
     }
-    const company = await getCompany(caller);
+    const company = await getCompany(caller, options);
     if (!company.ok) {
       return company;
     }
@@ -67,26 +76,55 @@ function homeReader(caller: Caller): ReadHome {
   };
 }
 
-export function createConnection(caller: Caller): Connection {
-  const readHome = homeReader(caller);
-  const records = <K extends RecordType>(type: K): Records<K> =>
-    createRecords(caller, type, readHome);
+type Reader = <K extends RecordType>(type: K) => Records<K>;
+
+type Read = Pick<
+  Connection,
+  | 'accounts'
+  | 'contacts'
+  | 'invoices'
+  | 'creditNotes'
+  | 'payments'
+  | 'bills'
+  | 'vendorCredits'
+  | 'billPayments'
+  | 'ledgerLines'
+>;
+
+/** The records that the reports are computed from, which the handle also gives. */
+function readingOf(caller: Caller, records: Reader): Read {
   return {
     accounts: records('account'),
     contacts: records('contact'),
-    items: records('item'),
-    taxRates: records('tax_rate'),
-    trackingCategories: records('tracking_category'),
-    trackingOptions: records('tracking_option'),
     invoices: records('invoice'),
     creditNotes: records('credit_note'),
     payments: records('payment'),
     bills: records('bill'),
     vendorCredits: records('vendor_credit'),
     billPayments: records('bill_payment'),
-    journalEntries: records('journal_entry'),
     ledgerLines: createLedger(caller),
-    company: { get: async () => await getCompany(caller) },
-    capabilities: () => caller.capabilities,
+  };
+}
+
+export function createConnection(caller: Caller): Connection {
+  const readHome = homeReader(caller);
+  const records: Reader = type => createRecords(caller, type, readHome);
+  const reading = readingOf(caller, records);
+  const sources: ReportSources = {
+    ...reading,
+    native: createNativeReader(caller),
+    company: async () => await getCompany(caller, {}),
+  };
+  const { capabilities, services } = caller;
+  return {
+    ...reading,
+    items: records('item'),
+    taxRates: records('tax_rate'),
+    trackingCategories: records('tracking_category'),
+    trackingOptions: records('tracking_option'),
+    journalEntries: records('journal_entry'),
+    company: { get: async (options = {}) => await getCompany(caller, options) },
+    reports: createReports(sources, { capabilities, clock: services.clock }),
+    capabilities: () => capabilities,
   };
 }

@@ -22,6 +22,8 @@ export interface Step<I, T> {
   readonly input: Result<I>;
   /** The cursor that the host gave. */
   readonly cursor?: string | undefined;
+  /** The signal of the host. */
+  readonly signal?: AbortSignal | undefined;
   /** What the connection cannot do with this input. */
   check(input: I, can: ObjectCapabilities, all: Capabilities): readonly Issue[];
   /** Finds what can only be known after something is read from the books. */
@@ -37,7 +39,7 @@ type Paged = { readonly cursor?: string };
 /** A step that reads one page. */
 export interface PageStep<Q extends Paged, T> extends Pick<
   Step<Q, Page<T>>,
-  'type' | 'operation' | 'input' | 'check' | 'send'
+  'type' | 'operation' | 'input' | 'check' | 'send' | 'signal'
 > {
   readonly item: z.ZodType<T>;
 }
@@ -99,6 +101,7 @@ export async function runStep<I, T>(
   const { logger } = caller.services;
   return await caller.run({
     operation,
+    signal: step.signal,
     plan: all => {
       const input = permit(step, all);
       return input.ok

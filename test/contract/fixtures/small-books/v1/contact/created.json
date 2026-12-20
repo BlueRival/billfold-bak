@@ -1,0 +1,66 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "create",
+  "input": {
+    "name": "Ada",
+    "isCustomer": true,
+    "isVendor": false,
+    "companyName": "Ada and Sons",
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "email": "ada@example.test",
+    "phone": "555-0100",
+    "taxNumber": "TX-1",
+    "currency": "EUR",
+    "addresses": [
+      {
+        "kind": "billing",
+        "line1": "1 Main Street",
+        "line2": "Unit 2",
+        "line3": "Back door",
+        "city": "Cork",
+        "region": "Munster",
+        "postalCode": "T12",
+        "country": "Ireland",
+        "countryCode": "IE"
+      }
+    ]
+  },
+  "request": {
+    "name": "Ada",
+    "is_customer": true,
+    "is_vendor": false,
+    "company_name": "Ada and Sons",
+    "first_name": "Ada",
+    "last_name": "Lovelace",
+    "email": "ada@example.test",
+    "phone": "555-0100",
+    "tax_number": "TX-1",
+    "currency": "EUR",
+    "addresses": [
+      {
+        "kind": "billing",
+        "line1": "1 Main Street",
+        "line2": "Unit 2",
+        "line3": "Back door",
+        "city": "Cork",
+        "region": "Munster",
+        "postal_code": "T12",
+        "country": "Ireland",
+        "country_code": "IE"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "7",
+      "status": "active",
+      "name": "Ada",
+      "is_customer": true,
+      "is_vendor": false,
+      "addresses": []
+    }
+  }
+}

@@ -1,7 +1,8 @@
 const MOST_TRIES = 4;
 const FIRST_MS = 500;
 const LONGEST_MS = 30_000;
-const LONGEST_FROM_VENDOR_MS = 120_000;
+/** The longest delay asked by a vendor that a call waits for. A longer one ends the call. */
+export const LONGEST_FROM_VENDOR_MS = 120_000;
 
 interface FailedTry {
   /** 1 for the first try. */
