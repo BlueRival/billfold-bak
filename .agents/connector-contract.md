@@ -300,7 +300,8 @@ const faults = await runConnectorContract({
 
 `module` is the package's namespace, so check 11 can see every export. `fixtures` is the folder that holds one folder per
 adapter. Every operation that an adapter's capabilities declare for an object needs a fixture with a success answer,
-and a `list` also needs one whose page has a next cursor, for check 3. Each one missing is a fault at
+and a `list` also needs one whose page has a next cursor, for check 3, unless a list fixture of the object is marked
+`complete`. A page marked `complete` that has a next cursor is a fault. Each one missing is a fault at
 `fixtures/<adapter>/<object>`. The suite runs `checkConnector`, and then, for each adapter and each declared operation,
 against the mock fetch:
 
@@ -355,6 +356,7 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
   operation: Operation,    // the operation, such as 'create'; the object is the folder name
   input?: JsonValue,       // for a write: the unified argument the handler is called with
   id?: string,             // for get, update, void and delete: the id the handler is called with; '1' when left out
+  complete?: true,         // for a list: the page holds every record, because the vendor answers every record in one page
   request?: JsonValue,     // for a write: the request the connector must send for `input`
   response: { status: number, headers: Record<string, string>, body: JsonValue },  // a string body is the raw text, so '' is no body; any other value is sent as JSON
   expected?: { code: ErrorCode, retryable: boolean, retryAfterMs?: number },  // required when status is not 2xx
