@@ -4,7 +4,7 @@ import type { Operation } from '../../model/operations';
 import { tableFor } from '../../runtime/enforce';
 import type { Write } from '../../runtime/enforce';
 import { placesOf } from '../../runtime/places';
-import { canWrite, findDifferences, keep, toFields } from './record';
+import { canWrite, findDifferences, isInUse, keep, toFields } from './record';
 import type { Fields } from './record';
 import { SAMPLES } from './samples';
 import type { Kit, Make } from './samples';
@@ -99,21 +99,52 @@ function changesOf(subject: Subject, make: Make, { post }: Fields): Fields {
   return isPosted ? { ...sample, post: true } : sample;
 }
 
-/** Changes a new record, and checks that its old version cannot be changed any more. */
+/** What came of an update: the record as it is now, and whether it changed or was in use. */
+interface Updated {
+  readonly last: Fields;
+  readonly outcome?: 'changed' | 'in_use';
+}
+
+/** Whether a record has been used, such as a credit allocated to a document. */
+const isUsed = ({ allocations }: Fields): boolean =>
+  Array.isArray(allocations) && allocations.length > 0;
+
+/** Checks that the old version of a record that was changed cannot be changed any more. */
+async function checkStale(
+  subject: Subject,
+  old: Fields,
+  changes: Fields,
+): Promise<void> {
+  const { session, type, part, table } = subject;
+  if (table.optimisticConcurrency) {
+    const options = versionOf(subject, old);
+    const late = await part.update(idOf(old), changes, options);
+    session.findings.expectError(`${type}.update.expectedVersion`, late, {
+      codes: ['conflict'],
+    });
+  }
+}
+
+/**
+ * Changes a new record, and checks that its old version cannot be changed any more. A system
+ * may lock a record that has been used, and refuse the change as in use.
+ */
 async function update(
   subject: Subject,
   make: Make,
   { written, read }: Answered,
-): Promise<Fields> {
+): Promise<Updated> {
   const { session, type, part } = subject;
   const { findings } = session;
   const changes = changesOf(subject, make, written);
-  const path = `${type}.update`;
   const options = versionOf(subject, read);
   const answer = await part.update(idOf(read), changes, options);
-  const updated = findings.expectOk(path, answer);
+  if (isUsed(read) && isInUse(answer)) {
+    return { last: read, outcome: 'in_use' };
+  }
+  const updated = findings.expectOk(`${type}.update`, answer);
   if (updated === undefined) {
-    return read;
+    return { last: read };
   }
   session.use('update', type, changes);
   await checkWritten(subject, 'update', {
@@ -121,13 +152,8 @@ async function update(
     written: { ...written, ...changes },
     read: updated,
   });
-  if (subject.table.optimisticConcurrency) {
-    const late = await part.update(idOf(read), changes, options);
-    findings.expectError(`${path}.expectedVersion`, late, {
-      codes: ['conflict'],
-    });
-  }
-  return updated;
+  await checkStale(subject, read, changes);
+  return { last: updated, outcome: 'changed' };
 }
 
 /** Writes one sample, and reads it back. */
@@ -135,34 +161,35 @@ async function write(
   subject: Subject,
   make: Make,
   written: Fields,
-): Promise<void> {
+): Promise<Updated> {
   const { session, type, part } = subject;
   const answer = await part.create(written);
   const read = session.findings.expectOk(`${type}.create`, answer);
   if (read === undefined) {
-    return;
+    return { last: written };
   }
   session.use('create', type, written);
   await checkWritten(subject, 'create', { written, read });
-  const last = can(subject, 'update')
+  const updated = can(subject, 'update')
     ? await update(subject, make, { written, read })
-    : read;
-  session.rememberMade(type, last);
+    : { last: read };
+  session.rememberMade(type, updated.last);
+  return updated;
 }
 
 /** Tries one sample. One with a value that the connection does not list must be refused. */
-async function tryOne(subject: Subject, make: Make): Promise<void> {
+async function tryOne(subject: Subject, make: Make): Promise<Updated> {
   const { session, type, part } = subject;
   const { findings, kit } = session;
   const written = sampleOf(subject, { make, kit, write: 'create' });
   const fields = refusedIn(written, subject);
   if (fields.length === 0) {
-    await write(subject, make, written);
-    return;
+    return await write(subject, make, written);
   }
   const answer = await part.create(written);
   const wanted = { codes: ['unsupported'], fields } as const;
   findings.expectError(`${type}.create`, answer, wanted);
+  return { last: written };
 }
 
 const UNCHECKED = 'It cannot be checked, because nothing can be created.';
@@ -271,6 +298,20 @@ const CHANGES: readonly Operation[] = [
   'list_deleted',
 ];
 
+/** Tries every sample of a type. At least one update has to work, if any was tried. */
+async function trySamples(subject: Subject): Promise<void> {
+  const { session, type } = subject;
+  const outcomes: Updated['outcome'][] = [];
+  for (const make of SAMPLES[type]) {
+    outcomes.push((await tryOne(subject, make)).outcome);
+  }
+  if (outcomes.includes('in_use') && !outcomes.includes('changed')) {
+    const message =
+      'Every record was refused as in use, so no update was checked.';
+    session.findings.add(`${type}.update`, message);
+  }
+}
+
 /** Uses every operation that changes records of one type. */
 export async function checkWrites(subject: Subject): Promise<void> {
   const { session, type } = subject;
@@ -280,9 +321,7 @@ export async function checkWrites(subject: Subject): Promise<void> {
     }
     return;
   }
-  for (const make of SAMPLES[type]) {
-    await tryOne(subject, make);
-  }
+  await trySamples(subject);
   checkUse(subject);
   if (can(subject, 'void')) {
     await checkVoid(subject);

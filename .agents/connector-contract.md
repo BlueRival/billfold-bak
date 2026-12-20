@@ -424,6 +424,11 @@ It reads `capabilities()` and then:
 2. Tries what is not listed. Each call returns `unsupported` with the right paths, and no request is sent.
 3. Causes each error a client can cause (an unknown id, a stale version, invalid input) and checks the code.
 
+A system may lock a record once it has been used, such as a credit allocated to a document. So when the record being
+updated has allocations, the suite takes `rejected` with reason `record_in_use` as a right answer, as well as success.
+Each type that lists `update` still needs one update that works: when every update of a type is refused as in use, the
+suite reports it.
+
 It runs in two ways with the same code. In `npm test`, the mock fetch replays exchanges recorded from a sandbox, kept in
 `test/fixtures/<adapter id>/client/`. In `npm run test:live`, it runs against the sandbox itself. The suite uses the same
 input on every run, so a recording stays valid until the suite or the adapter changes.

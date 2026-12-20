@@ -369,6 +369,14 @@ export function rolesFromDocuments(): FakeSystem {
   });
 }
 
+/** The same product, where a credit note takes its allocations only when it is created. */
+export function allocatedOnCreate(): FakeSystem {
+  const fields = listFields('credit_note')
+    .filter(name => isWithin(name, 'allocations'))
+    .map(name => [name, { update: 'unsupported' }] as const);
+  return everything({ credit_note: { fields: Object.fromEntries(fields) } });
+}
+
 function everything(
   differences: Readonly<Partial<Record<RecordType, Difference>>>,
 ): FakeSystem {

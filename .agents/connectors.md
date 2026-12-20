@@ -381,6 +381,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
     `allocations.amount` are create-only; `allocations.date` is read only, because Xero sets it ("the latter of the
     invoice date and the credit note date"). A change of allocations is `unsupported`.
   - Allocations on a draft (`post` false) are `rejected` at `allocations` before any call.
+  - A credit that has been allocated cannot be edited: Xero answers 400 "This document cannot be edited as it has a
+    payment or credit note allocated to it" (live run, 2026-12-20). The classifier reads that message as `rejected`
+    with reason `record_in_use`, which the client suite accepts for an update of a record that has allocations
+    (#133).
   - Before anything is written, each document is read once (`GET Invoices/{id}`), as for payments: none of the
     kind (an invoice for a credit note, a bill for a vendor credit) is `rejected` at
     `allocations.N.documentId`; another contact at `contactId`; another currency at `currency`; more than a document

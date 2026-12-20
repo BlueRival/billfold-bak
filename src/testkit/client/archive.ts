@@ -1,7 +1,7 @@
 // Takes what a run made out of use at its end, so that many runs do not fill the company.
 
 import type { RecordType } from '../../model/objects';
-import type { Result } from '../../model/result';
+import { isInUse } from './record';
 import type { Fields } from './record';
 import { can, idOf, subjectOf, versionOf } from './session';
 import type { Session, Subject } from './session';
@@ -24,10 +24,6 @@ async function currentOf(subject: Subject, record: Fields) {
   );
 }
 
-/** A system may keep a record in use, such as a contact with an open balance, out of the archive. */
-const isInUse = (answer: Result<Fields>): boolean =>
-  !answer.ok && answer.error.reason === 'record_in_use';
-
 async function archive(subject: Subject, record: Fields): Promise<void> {
   const { session, type, part } = subject;
   const { findings } = session;
@@ -37,6 +33,7 @@ async function archive(subject: Subject, record: Fields): Promise<void> {
   }
   const options = versionOf(subject, current);
   const answer = await part.update(idOf(current), ARCHIVED, options);
+  // A system may keep a record in use, such as a contact with an open balance, out of the archive.
   if (isInUse(answer)) {
     return;
   }
