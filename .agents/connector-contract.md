@@ -169,17 +169,22 @@ export interface LedgerHandler {
 
 export type NativeReportKind = 'trial_balance' | 'profit_and_loss' | 'balance_sheet';
 
+export interface InFiscalYear {
+  readonly fiscalYearStart: LocalDate;
+}
+
 export interface NativeRequests {
-  readonly trial_balance: ReportRequestOf<'trial_balance'>;
+  readonly trial_balance: ReportRequestOf<'trial_balance'> & InFiscalYear;
   readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
-  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & { readonly fiscalYearStart: LocalDate };
+  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & InFiscalYear;
 }
 
 export type ReportHandlers = {
   readonly [K in NativeReportKind]?: (ctx: CallContext, request: NativeRequests[K]) => Promise<Result<NativeReportOf<K>>>;
 };
 // fiscalYearStart is the first day of the fiscal year that holds asOf. Core works it out from the company's fiscal year
-// start, the same way it does for a computed balance sheet, so a handler never works out a fiscal year itself.
+// start, the same way it does for a computed balance sheet, so a handler never works out a fiscal year itself. A
+// vendor that closes each fiscal year into retained earnings needs it to undo that close.
 // NativeReportOf<K> is the report without its layout (src/contract/native-reports.ts):
 // - trial_balance and profit_and_loss: { balances: { accountId, balance }[] }.
 // - balance_sheet: the same, plus retainedEarnings (net income of every fiscal year before the one containing asOf)

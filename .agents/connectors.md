@@ -70,9 +70,12 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Reports: native trial balance, profit and loss and balance sheet, on the accrual and cash basis. The general
   ledger and aging are computed. Ledger lines come from the General Ledger report (or TransactionList detail), which
   also serves the live cross-check of native against computed. Native historical aging is a later issue.
-- The QuickBooks balance sheet folds the net income of every earlier fiscal year into the retained earnings account.
-  The handler splits it out again with a profit and loss from 1900-01-01 to the day before the fiscal year starts,
-  so `retainedEarnings` and the account's own balance come apart as the unified model has them.
+- The QuickBooks trial balance and balance sheet fold the net income of every earlier fiscal year into the retained
+  earnings account. Both handlers read that income with a profit and loss from 1900-01-01 to the day before the
+  fiscal year starts. The balance sheet handler splits it out as `retainedEarnings`, so it and the account's own
+  balance come apart as the unified model has them. The trial balance handler moves it back to the income and
+  expense accounts, so the trial balance covers every ledger line up to `asOf` with no close, as
+  `architecture.md` section 6 has it, and an account that comes to zero is left out.
   The retained earnings account is the one with sub type `RetainedEarnings`; a company with none, or with more than
   one, gives `response_invalid`. A statement group the handler does not know that holds an account also gives
   `response_invalid`, so an amount is never dropped or placed with the wrong sign.
