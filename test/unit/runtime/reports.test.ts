@@ -7,8 +7,11 @@ import { createError } from '../../../src/model/errors';
 import type { Capabilities } from '../../../src/model/operations';
 import { err, ok } from '../../../src/model/result';
 import type { Result } from '../../../src/model/result';
+import { balancesOf } from '../../../src/reports/balances';
+import { ledgerOf, until, within } from '../../../src/reports/ledger';
+import type { LedgerLine } from '../../../src/model/journals';
 import { createReports } from '../../../src/runtime/reports';
-import type { ReportSources } from '../../../src/runtime/reports';
+import type { NativeReader, ReportSources } from '../../../src/runtime/reports';
 import { accounts, company, day, id, lines } from '../reports/books';
 
 const ALL = {
@@ -67,9 +70,11 @@ const document = (contactId: string, balance: number): Invoice => ({
 interface Asked {
   readonly ledger: { readonly from: string; readonly to: string }[];
   readonly lists: string[];
+  readonly native: string[];
 }
 
 interface Setup {
+  readonly native?: Partial<NativeReader>;
   readonly company?: Result<CompanyInfo>;
   readonly fail?: 'accounts' | 'contacts' | 'invoices' | 'ledger';
   readonly reports?: Capabilities['reports'];
@@ -77,6 +82,7 @@ interface Setup {
 }
 
 interface Recorder {
+  readonly native: (text: string) => void;
   readonly list: (text: string) => void;
   readonly ledger: (period: {
     readonly from: string;
@@ -91,9 +97,30 @@ const listed =
     return yieldAll(items);
   };
 
+const none = async () => await Promise.resolve(ok(undefined));
+
+function nativeFor(setup: Setup, asked: Recorder): NativeReader {
+  const { trial_balance, profit_and_loss, balance_sheet } = setup.native ?? {};
+  return {
+    trial_balance: async request => {
+      asked.native(`trial_balance:${request.basis}`);
+      return await (trial_balance ?? none)(request);
+    },
+    profit_and_loss: async request => {
+      asked.native(`profit_and_loss:${request.basis}`);
+      return await (profit_and_loss ?? none)(request);
+    },
+    balance_sheet: async request => {
+      asked.native(`balance_sheet:${request.basis}`);
+      return await (balance_sheet ?? none)(request);
+    },
+  };
+}
+
 function sourcesFor(setup: Setup, asked: Recorder): ReportSources {
   const failed = err(createError('unavailable'));
   return {
+    native: nativeFor(setup, asked),
     company: async () => await Promise.resolve(setup.company ?? ok(company)),
     accounts: {
       all: listed(
@@ -129,8 +156,11 @@ function sourcesFor(setup: Setup, asked: Recorder): ReportSources {
 }
 
 function reportsFor(setup: Setup = {}) {
-  const asked: Asked = { ledger: [], lists: [] };
+  const asked: Asked = { ledger: [], lists: [], native: [] };
   const record: Recorder = {
+    native: text => {
+      asked.native.push(text);
+    },
     list: text => {
       asked.lists.push(text);
     },
@@ -208,6 +238,11 @@ describe('the reports of a connection', () => {
     expect(
       codeOf(await reports.trialBalance({ asOf: '2026-12-31', basis: 'cash' })),
     ).toBe('unsupported');
+    expect(
+      codeOf(
+        await reports.generalLedger({ from: '2026-07-01', to: '2026-12-31' }),
+      ),
+    ).toBe('unsupported');
     expect(asked.ledger).toEqual([]);
   });
 
@@ -218,7 +253,7 @@ describe('the reports of a connection', () => {
       basis: 'accrual',
     });
     expect(codeOf(result)).toBe('validation_failed');
-    expect(asked).toEqual({ ledger: [], lists: [] });
+    expect(asked).toEqual({ ledger: [], lists: [], native: [] });
   });
 
   it('gives back the first failure of what it reads', async () => {
@@ -323,5 +358,126 @@ describe('the reports of a connection', () => {
         }).reports.agedReceivables(ask),
       ),
     ).toBe('unsupported');
+  });
+});
+
+const opened = ledgerOf({ company, accounts, lines });
+if (!opened.ok) {
+  throw new Error('The fixture does not make a ledger.');
+}
+const ledger = opened.value;
+
+/** The balances the vendor would give for the lines that pass the test. */
+const vendorBalances = (test: (line: LedgerLine) => boolean) =>
+  [...balancesOf(ledger, test).amounts].map(([accountId, balance]) => ({
+    accountId,
+    balance,
+  }));
+
+const given =
+  <T>(value: T) =>
+  async () =>
+    await Promise.resolve(ok(value));
+
+const native: NativeReader = {
+  trial_balance: given({ balances: vendorBalances(until(day('2026-12-31'))) }),
+  profit_and_loss: given({
+    balances: vendorBalances(within(day('2026-07-01'), day('2026-12-31'))),
+  }),
+  balance_sheet: given({
+    balances: vendorBalances(until(day('2026-12-31'))).filter(
+      ({ accountId }) =>
+        !['sales', 'cost', 'rent', 'interest', 'fees'].includes(accountId),
+    ),
+    retainedEarnings: 20000,
+    currentYearEarnings: 30500,
+  }),
+};
+
+describe('the reports a vendor computes', () => {
+  const trial = { asOf: '2026-12-31', basis: 'accrual' } as const;
+  const period = {
+    from: '2026-07-01',
+    to: '2026-12-31',
+    basis: 'accrual',
+  } as const;
+
+  it('lays out what the vendor gives the same way as what core computes', async () => {
+    const computed = reportsFor();
+    const read = reportsFor({ native });
+    expect(await read.reports.trialBalance(trial)).toEqual(
+      await computed.reports.trialBalance(trial),
+    );
+    expect(await read.reports.profitAndLoss(period)).toEqual(
+      await computed.reports.profitAndLoss(period),
+    );
+    expect(await read.reports.balanceSheet(trial)).toEqual(
+      await computed.reports.balanceSheet(trial),
+    );
+    expect(read.asked.ledger).toEqual([]);
+    expect(read.asked.lists).toEqual([
+      'accounts:true',
+      'accounts:true',
+      'accounts:true',
+    ]);
+  });
+
+  it('serves cash where the vendor computes it, and refuses it where core would have to', async () => {
+    const cash = { ...period, basis: 'cash' } as const;
+    const read = reportsFor({ native });
+    const result = await read.reports.profitAndLoss(cash);
+    expect(result.ok && result.value.basis).toBe('cash');
+    expect(result.ok && result.value.netIncome).toEqual([30500]);
+    const unlisted = reportsFor({
+      native,
+      reports: { trial_balance: ALL.trial_balance },
+    });
+    expect(
+      codeOf(await unlisted.reports.trialBalance({ ...trial, basis: 'cash' })),
+    ).toBe('unsupported');
+    expect(unlisted.asked.native).toEqual([]);
+  });
+
+  it('refuses balances for an account that is not in the chart, or two for one account', async () => {
+    const stray = reportsFor({
+      native: {
+        trial_balance: given({
+          balances: [{ accountId: id('nowhere'), balance: 1 }],
+        }),
+      },
+    });
+    const twice = reportsFor({
+      native: {
+        trial_balance: given({
+          balances: [
+            { accountId: id('bank'), balance: 1 },
+            { accountId: id('bank'), balance: -1 },
+          ],
+        }),
+      },
+    });
+    expect(codeOf(await stray.reports.trialBalance(trial))).toBe(
+      'response_invalid',
+    );
+    expect(codeOf(await twice.reports.trialBalance(trial))).toBe(
+      'response_invalid',
+    );
+  });
+
+  it('gives back the failure of the vendor or of the chart', async () => {
+    const refused = reportsFor({
+      native: {
+        balance_sheet: async () =>
+          await Promise.resolve(err(createError('rate_limited'))),
+      },
+    });
+    const noChart = reportsFor({ native, fail: 'accounts' });
+    expect(codeOf(await refused.reports.balanceSheet(trial))).toBe(
+      'rate_limited',
+    );
+    expect(refused.asked.lists).toEqual([]);
+    expect(codeOf(await noChart.reports.profitAndLoss(period))).toBe(
+      'unavailable',
+    );
   });
 });

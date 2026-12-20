@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ConnectorManifest } from '../contract/connector';
 import type { Adapter, Connector } from '../contract/connector';
+import { NativeReportKind } from '../contract/native-reports';
 import { listFields } from '../model/fields';
 import { ObjectType } from '../model/operations';
 import type { ObjectCapabilities } from '../model/operations';
@@ -22,6 +23,9 @@ const REPORT_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
   aged_receivables: ['invoice', 'contact'],
   aged_payables: ['bill', 'contact'],
 };
+
+/** What core needs to lay out a report that the vendor computes. */
+const NATIVE_NEEDS: readonly ObjectType[] = ['account'];
 
 const within = (parent: string, faults: Faults): Faults =>
   faults.map(({ path, message }) => ({
@@ -135,24 +139,59 @@ function checkObject(adapter: Adapter, type: ObjectType): Faults {
   ];
 }
 
+/** Whether the adapter reads the report from its vendor. */
+function isNative(adapter: Adapter, kind: ReportKind): boolean {
+  const native = NativeReportKind.safeParse(kind);
+  return native.success && adapter.reports?.[native.data] !== undefined;
+}
+
 function checkReport(adapter: Adapter, kind: ReportKind): Faults {
-  if (adapter.capabilities.reports[kind] === undefined) {
+  const listed = adapter.capabilities.reports[kind];
+  if (listed === undefined) {
     return [];
   }
-  return REPORT_NEEDS[kind]
-    .filter(type => !operationsOf(adapter, type).includes('list'))
-    .map(type => ({ path: '', message: `It needs a list of "${type}".` }));
+  const native = isNative(adapter, kind);
+  const needs = native ? NATIVE_NEEDS : REPORT_NEEDS[kind];
+  const computedOnly = listed.basis.flatMap((basis, index) =>
+    native || basis === 'accrual'
+      ? []
+      : [
+          {
+            path: `basis.${String(index)}`,
+            message: `Core computes only "accrual". "${basis}" needs a handler in "reports".`,
+          },
+        ],
+  );
+  return [
+    ...needs
+      .filter(type => !operationsOf(adapter, type).includes('list'))
+      .map(type => ({ path: '', message: `It needs a list of "${type}".` })),
+    ...computedOnly,
+  ];
+}
+
+/** Finds each handler for a report that the adapter does not list. */
+function checkHandlers(adapter: Adapter): Faults {
+  return Object.keys(adapter.reports ?? {})
+    .filter(kind => !(kind in adapter.capabilities.reports))
+    .map(kind => ({
+      path: `reports.${kind}`,
+      message: 'There is a handler for a report that is not listed.',
+    }));
 }
 
 function checkAdapter(adapter: Adapter): Faults {
-  return within('capabilities', [
-    ...ObjectType.options.flatMap(type =>
-      within(`objects.${type}`, checkObject(adapter, type)),
-    ),
-    ...ReportKind.options.flatMap(kind =>
-      within(`reports.${kind}`, checkReport(adapter, kind)),
-    ),
-  ]);
+  return [
+    ...within('capabilities', [
+      ...ObjectType.options.flatMap(type =>
+        within(`objects.${type}`, checkObject(adapter, type)),
+      ),
+      ...ReportKind.options.flatMap(kind =>
+        within(`reports.${kind}`, checkReport(adapter, kind)),
+      ),
+    ]),
+    ...checkHandlers(adapter),
+  ];
 }
 
 function checkAdapters(connector: Connector, options: Options): Faults {

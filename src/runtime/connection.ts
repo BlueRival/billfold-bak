@@ -5,6 +5,7 @@ import type { CurrencyCode } from '../model/primitives';
 import { ok } from '../model/result';
 import type { Result } from '../model/result';
 import type { CallOptions, Caller } from './call';
+import { createNativeReader } from './native-reports';
 import { createLedger, createRecords } from './records';
 import type { LedgerLines, ReadHome, Records } from './records';
 import { createReports } from './reports';
@@ -99,6 +100,7 @@ export function createConnection(caller: Caller): Connection {
   const reading = readingOf(caller, records);
   const sources: ReportSources = {
     ...reading,
+    native: createNativeReader(caller),
     company: async () => await getCompany(caller, {}),
   };
   const { capabilities, services } = caller;

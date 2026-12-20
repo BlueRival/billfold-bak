@@ -210,4 +210,36 @@ describe('checkConnector', () => {
       'adapters.0.capabilities.reports.aged_payables',
     ]);
   });
+
+  it('needs only the chart for a report the vendor computes, and a handler for any other basis', () => {
+    const objects = {
+      account: entry('account'),
+      ledger_line: entry('ledger_line'),
+    };
+    const reports = {
+      balance_sheet: { basis: ['accrual', 'cash'] },
+      trial_balance: { basis: ['cash'] },
+    } as const;
+    const vendor = adapter(
+      objects,
+      {
+        objects: { account: LIST },
+        ledger: LIST,
+        reports: { balance_sheet: refuse },
+      },
+      reports,
+    );
+    expect(pathsOf(vendor)).toEqual([
+      'adapters.0.capabilities.reports.trial_balance.basis.0',
+    ]);
+  });
+
+  it('finds a handler for a report that is not listed', () => {
+    const objects = { account: entry('account') };
+    const unlisted = adapter(objects, {
+      objects: { account: LIST },
+      reports: { profit_and_loss: refuse },
+    });
+    expect(pathsOf(unlisted)).toEqual(['adapters.0.reports.profit_and_loss']);
+  });
 });
