@@ -222,6 +222,21 @@ Default limits below are starting values in each adapter. The `limits` argument 
     deleted payments are listed.
   - `exchangeRate` is `1 / CurrencyRate`, as for documents. `BankAmount` is not read.
   - `memo`, `createdAt` and `version` are not read.
+- Manual journals (journal entry), decided 2026-12-20:
+  - Read from `ManualJournals` with paging, which returns every line of each journal.
+  - `DRAFT` is draft, `POSTED` posted and `VOIDED` void. `DELETED` ("A Deleted Draft ManualJournal") is left out;
+    any other status is left out too.
+  - A manual journal names no currency, so `currency` is the organisation's `BaseCurrency`, read once for each answer
+    that holds a journal. Inferred, not proven: the ManualJournal schema has no currency field and no rate. The
+    `Journals` endpoint, which would prove it, answered 401 `AuthorizationUnsuccessful` to the demo connection.
+  - A positive `LineAmount` is a debit and a negative one a credit ("Debits are positive, credits are negative
+    value"); the demo company's lines balance that way. A line with `LineAmount` 0, such as a blank line, is left
+    out.
+  - `memo` is `Narration`; `taxRateId` is `TaxType`, as for document lines. Tracking named by option name is turned
+    into ids as for documents.
+  - Not read: `number`, `exchangeRate`, `createdAt`, `version`, line ids and line contacts, which Xero does not give.
+  - Scopes: `journal_entry` needs `accounting.manualjournals` and `accounting.settings`, because every read also
+    reads the Organisation.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values;
   whether a list without `Statuses` returns `DELETED` and `VOIDED` documents; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
