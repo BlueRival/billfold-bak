@@ -238,10 +238,19 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - `memo` is `Narration`; `taxRateId` is `TaxType`, as for document lines. Tracking named by option name is turned
     into ids as for documents.
   - Not read: `number`, `exchangeRate`, `createdAt`, `version`, line ids and line contacts, which Xero does not give.
+- Deleted records, decided 2026-12-20 (#85):
+  - Invoices, bills, credit notes, vendor credits and manual journals list their deleted records. Each asks its list
+    endpoint for `where=<type filter> AND Status=="DELETED"` (manual journals: `Status=="DELETED"`), with paging and
+    `If-Modified-Since` set to `since`. `deletedAt` is `UpdatedDateUTC`.
+  - Proven by calls to the demo company: a draft invoice, a draft vendor credit and a draft manual journal, each
+    deleted by posting `Status` `DELETED`, came back with that status and an `UpdatedDateUTC` at the time of the
+    delete; the filter with the header answered just those records; a read by id still answered 200.
+  - No `deletedWithinDays`: Xero keeps deleted records and offers no hard delete of them (vendor note). Inferred from
+    the docs, not proven over time.
+  - Payments list no deleted records: a deleted payment is read as void.
   - Scopes: `journal_entry` needs `accounting.manualjournals` and `accounting.settings`, because every read also
     reads the Organisation.
-- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values;
-  whether a list without `Statuses` returns `DELETED` and `VOIDED` documents; whether `includeArchived` returns archived
+- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
 ## 3. Sage Intacct (`sage-intacct`)
