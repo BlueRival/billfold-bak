@@ -208,6 +208,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - Lists name a line's tracking option by its name only. When a line has no option id, one read of
     `TrackingCategories` with `includeArchived=true` gives the id, matched within the category ignoring case. A name
     that matches no option, or two, refuses the record (`response_invalid`).
+  - Scopes: the document types need `accounting.invoices` and `accounting.settings`, because that tracking read needs
+    `accounting.settings`. Without it they are left out of the capabilities, so no read fails on a scope the
+    capabilities did not ask for (#83).
   - Credit allocations marked `IsDeleted` are left out.
   - `memo`, `createdAt` and `version` are not read; `lines.discountPercent` is read on sales only.
 - Payments (payment, bill payment), decided 2026-12-20:
