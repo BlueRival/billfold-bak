@@ -7,6 +7,8 @@ import type { Result } from '../model/result';
 import type { Caller } from './call';
 import { createLedger, createRecords } from './records';
 import type { LedgerLines, ReadHome, Records } from './records';
+import { createReports } from './reports';
+import type { ReportSources, Reports } from './reports';
 import { validateAnswer } from './validate';
 
 /** A handle to the books of one company. */
@@ -28,6 +30,8 @@ export interface Connection {
   readonly company: {
     readonly get: () => Promise<Result<CompanyInfo>>;
   };
+  /** The financial reports. Each one this connection cannot make gives `unsupported`. */
+  readonly reports: Reports;
   /** Says what this connection can do, down to the field. The rest gives `unsupported`. */
   readonly capabilities: () => Capabilities;
 }
@@ -67,26 +71,46 @@ function homeReader(caller: Caller): ReadHome {
   };
 }
 
-export function createConnection(caller: Caller): Connection {
-  const readHome = homeReader(caller);
-  const records = <K extends RecordType>(type: K): Records<K> =>
-    createRecords(caller, type, readHome);
+type Reader = <K extends RecordType>(type: K) => Records<K>;
+
+/** The records that the reports are computed from. */
+function sourcesOf(
+  caller: Caller,
+  records: Reader,
+): ReportSources &
+  Pick<
+    Connection,
+    'accounts' | 'contacts' | 'invoices' | 'bills' | 'ledgerLines'
+  > {
   return {
     accounts: records('account'),
     contacts: records('contact'),
+    invoices: records('invoice'),
+    bills: records('bill'),
+    ledgerLines: createLedger(caller),
+    company: async () => await getCompany(caller),
+  };
+}
+
+export function createConnection(caller: Caller): Connection {
+  const readHome = homeReader(caller);
+  const records: Reader = type => createRecords(caller, type, readHome);
+  const sources = sourcesOf(caller, records);
+  const { company, ...reading } = sources;
+  const { capabilities, services } = caller;
+  return {
+    ...reading,
     items: records('item'),
     taxRates: records('tax_rate'),
     trackingCategories: records('tracking_category'),
     trackingOptions: records('tracking_option'),
-    invoices: records('invoice'),
     creditNotes: records('credit_note'),
     payments: records('payment'),
-    bills: records('bill'),
     vendorCredits: records('vendor_credit'),
     billPayments: records('bill_payment'),
     journalEntries: records('journal_entry'),
-    ledgerLines: createLedger(caller),
-    company: { get: async () => await getCompany(caller) },
-    capabilities: () => caller.capabilities,
+    company: { get: company },
+    reports: createReports(sources, { capabilities, clock: services.clock }),
+    capabilities: () => capabilities,
   };
 }

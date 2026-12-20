@@ -319,6 +319,8 @@ const FULL: Operations = {
   bill_payment: [...READS, 'create', 'void', ...REMOVES],
 };
 
+const ACCRUAL = { basis: ['accrual'] } as const;
+
 const COMPANY = {
   homeCurrency: 'USD',
   countryCode: 'US',
@@ -340,7 +342,14 @@ export function fullBooks(): FakeSystem {
         ...entriesOf(FULL),
         ledger_line: entryOf('ledger_line', ['list']),
       },
-      reports: {},
+      reports: {
+        trial_balance: ACCRUAL,
+        profit_and_loss: ACCRUAL,
+        balance_sheet: ACCRUAL,
+        general_ledger: ACCRUAL,
+        aged_receivables: ACCRUAL,
+        aged_payables: ACCRUAL,
+      },
     },
   } as const;
   return systemOf({

@@ -11,6 +11,14 @@ async function collect<T>(items: AsyncIterable<T>): Promise<readonly T[]> {
   return found;
 }
 
+/** One line of a journal entry. */
+const side = (accountId: string, which: 'debit' | 'credit') => ({
+  accountId,
+  side: which,
+  amount: 2500,
+  tracking: [],
+});
+
 describe('the fake accounting systems', () => {
   it.each([
     ['full', fullBooks],
@@ -67,6 +75,58 @@ describe('the fake accounting systems', () => {
     expect(await books.payments.create(payment)).toMatchObject({
       error: { code: 'rejected', reason: 'over_allocated' },
     });
+  });
+
+  it('compute the reports from what was posted', async () => {
+    const { clock, host, ids } = fullBooks();
+    const books = await clock.run(host.open());
+    const contact = unwrap(
+      await books.contacts.create({
+        name: 'Ada',
+        isCustomer: true,
+        isVendor: false,
+        addresses: [],
+      }),
+    );
+    unwrap(
+      await books.invoices.create({
+        contactId: contact.id,
+        issueDate: '2025-12-01',
+        dueDate: '2025-12-15',
+        currency: 'USD',
+        taxMode: 'none',
+        lines: [
+          { amount: 1000, taxAmount: 0, tracking: [], accountId: ids.income },
+        ],
+        post: true,
+      }),
+    );
+    unwrap(
+      await books.journalEntries.create({
+        date: '2025-12-20',
+        currency: 'USD',
+        lines: [side(ids.bank, 'debit'), side(ids.income, 'credit')],
+        post: true,
+      }),
+    );
+    const trial = unwrap(
+      await books.reports.trialBalance({
+        asOf: '2026-01-01',
+        basis: 'accrual',
+      }),
+    );
+    expect([trial.totalDebit, trial.totalCredit]).toEqual([2500, 2500]);
+    const aged = unwrap(
+      await books.reports.agedReceivables({ asOf: '2026-01-01' }),
+    );
+    expect(aged.contacts).toEqual([
+      {
+        contactId: contact.id,
+        contactName: 'Ada',
+        amounts: [0, 1000, 0, 0, 0],
+        total: 1000,
+      },
+    ]);
   });
 
   it('move a company to the newer version when the old one ends', async () => {
