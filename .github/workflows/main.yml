@@ -1,0 +1,70 @@
+name: Main
+
+# When main moves, each package whose version the commit raises is tagged, which starts its
+# release (release.yml). Core is tagged v<version>, a connector <id>-v<version>.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One push at a time, in order: the tags of one merge are made before those of the next.
+concurrency:
+  group: main-tags
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  tag:
+    name: Tag the versions
+    runs-on: ubuntu-latest
+    steps:
+      # A tag made with the token of the workflow itself would not start the release
+      # workflow. The bot's token does.
+      - name: Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+      # The commit and its first parent: the tags come from comparing the two.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Only zod is installed, from the lock file of bin/release, and no script of a package runs.
+      - name: Install what the scripts need
+        run: npm ci --prefix bin/release --ignore-scripts
+      - name: Tag
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tags="$(node bin/release/tags.mts "$SHA")"
+          if [ -z "$tags" ]; then
+            echo "This commit raises no version."
+            exit 0
+          fi
+          status=0
+          for tag in $tags; do
+            if existing="$(gh api "repos/$REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+              if [ "$existing" = "$SHA" ]; then
+                echo "$tag already points at this commit."
+                continue
+              fi
+              # The queue raises each version from the last one, so this means a change
+              # reached main without the queue. It must not be released under a number that
+              # is already taken.
+              echo "::error::$tag exists on another commit; this commit did not raise its version."
+              status=1
+              continue
+            fi
+            gh api "repos/$REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$SHA" --silent
+            echo "Tagged $SHA as $tag."
+          done
+          exit "$status"
