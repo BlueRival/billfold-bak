@@ -70,3 +70,11 @@ test('a run leaves nothing that it made in use', async () => {
     new Set(['account archived', 'contact archived', 'item archived']),
   );
 });
+
+// A run archives what it made, and a system refuses a name that an archived record still holds.
+test('a second run finds nothing wrong where the first found nothing', async () => {
+  const { clock, host } = fullBooks();
+  const open = async () => await host.open();
+  await clock.run(runClientSuite({ open }));
+  expect(await clock.run(runClientSuite({ open }))).toEqual([]);
+});
