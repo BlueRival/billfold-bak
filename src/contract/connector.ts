@@ -13,6 +13,7 @@ import type { ConnectorAuth } from './auth';
 import type { CallContext } from './context';
 import type { CompanyHandler, LedgerHandler, ObjectHandlers } from './handlers';
 import type { Classifier } from './http';
+import type { ReportHandlers } from './native-reports';
 
 /** What is true of an accounting system whichever version of its API is used. */
 export const ConnectorManifest = z
@@ -44,6 +45,8 @@ export interface Adapter {
   readonly company: CompanyHandler;
   readonly objects: ObjectHandlers;
   readonly ledger?: LedgerHandler;
+  /** The reports the adapter reads from its vendor. Core computes the others. */
+  readonly reports?: ReportHandlers;
 }
 
 /** Which adapter serves a company, and what that company can do with it. */

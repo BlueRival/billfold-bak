@@ -1,12 +1,13 @@
-import type { LedgerLine } from '../model/journals';
 import type { MinorAmount } from '../model/primitives';
 import type {
   ProfitAndLoss,
   ReportRequest,
   StatementRow,
 } from '../model/reports';
+import { balancesOf } from './balances';
+import type { Balances } from './balances';
 import { within } from './ledger';
-import type { Entry, Ledger } from './ledger';
+import type { Ledger } from './ledger';
 import { sectionOf, totalRow } from './rows';
 
 type Request = Extract<ReportRequest, { kind: 'profit_and_loss' }>;
@@ -20,40 +21,39 @@ interface Statement {
  * The rows in the order income, cost of sales, gross profit, expense, operating income, other
  * income, other expense, net income.
  */
-function statementOf(
-  entries: readonly Entry[],
-  test: (line: LedgerLine) => boolean,
-): Statement {
-  const income = sectionOf(entries, 'income', test);
-  const cost = sectionOf(entries, 'cost_of_sales', test);
-  const expense = sectionOf(entries, 'expense', test);
-  const otherIncome = sectionOf(entries, 'other_income', test);
-  const otherExpense = sectionOf(entries, 'other_expense', test);
+function statementOf(balances: Balances): Statement {
+  const income = sectionOf(balances, 'income');
+  const cost = sectionOf(balances, 'cost_of_sales');
+  const expense = sectionOf(balances, 'expense');
+  const otherIncome = sectionOf(balances, 'other_income');
+  const otherExpense = sectionOf(balances, 'other_expense');
   const grossProfit = income.total - cost.total;
   const operatingIncome = grossProfit - expense.total;
   const netIncome = operatingIncome + otherIncome.total - otherExpense.total;
-  const rows = [
-    ...income.rows,
-    ...cost.rows,
-    totalRow('gross_profit', grossProfit),
-    ...expense.rows,
-    totalRow('operating_income', operatingIncome),
-    ...otherIncome.rows,
-    ...otherExpense.rows,
-    totalRow('net_income', netIncome),
-  ];
-  return { rows, netIncome };
+  return {
+    rows: [
+      ...income.rows,
+      ...cost.rows,
+      totalRow('gross_profit', grossProfit),
+      ...expense.rows,
+      totalRow('operating_income', operatingIncome),
+      ...otherIncome.rows,
+      ...otherExpense.rows,
+      totalRow('net_income', netIncome),
+    ],
+    netIncome,
+  };
 }
 
-/** Revenue and expense accounts over the period, both ends included. */
-export function profitAndLoss(
-  ledger: Ledger,
+/** Revenue and expense accounts with a balance, laid out as a statement. */
+export function profitAndLossOf(
+  balances: Balances,
   { from, to, basis }: Request,
 ): ProfitAndLoss {
-  const { rows, netIncome } = statementOf(ledger.entries, within(from, to));
+  const { rows, netIncome } = statementOf(balances);
   return {
     kind: 'profit_and_loss',
-    currency: ledger.currency,
+    currency: balances.currency,
     basis,
     from,
     to,
@@ -61,4 +61,12 @@ export function profitAndLoss(
     rows,
     netIncome: [netIncome],
   };
+}
+
+/** Revenue and expense accounts over the period, both ends included. */
+export function profitAndLoss(ledger: Ledger, request: Request): ProfitAndLoss {
+  return profitAndLossOf(
+    balancesOf(ledger, within(request.from, request.to)),
+    request,
+  );
 }

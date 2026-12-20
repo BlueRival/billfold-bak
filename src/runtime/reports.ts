@@ -1,5 +1,14 @@
 import type { z } from 'zod';
 import type { Clock } from '../contract/clock';
+import type {
+  InFiscalYear,
+  NativeBalances,
+  NativeReportKind,
+  NativeReportOf,
+  NativeRequests,
+  ReportRequestOf,
+} from '../contract/native-reports';
+import type { Account } from '../model/accounts';
 import type { CompanyInfo } from '../model/company';
 import { createError } from '../model/errors';
 import type { Capabilities } from '../model/operations';
@@ -18,17 +27,20 @@ import type {
 import { err, ok } from '../model/result';
 import type { Result } from '../model/result';
 import { agedReport } from '../reports/aging';
-import { balanceSheet } from '../reports/balance-sheet';
+import { balanceSheet, balanceSheetOf } from '../reports/balance-sheet';
+import { balancesFrom } from '../reports/balances';
+import type { Balances } from '../reports/balances';
 import { generalLedger } from '../reports/general-ledger';
-import { ledgerOf } from '../reports/ledger';
+import { fiscalYearStart, ledgerOf } from '../reports/ledger';
 import type { Ledger } from '../reports/ledger';
-import { profitAndLoss } from '../reports/profit-and-loss';
-import { trialBalance } from '../reports/trial-balance';
+import { profitAndLoss, profitAndLossOf } from '../reports/profit-and-loss';
+import { trialBalance, trialBalanceOf } from '../reports/trial-balance';
 import type { LedgerLines, Records } from './records';
 import { validate } from './validate';
 
-// The reports of a connection (architecture.md sections 3.4 and 6). Version 1 computes every
-// report on the accrual basis from the records of the connection.
+// The reports of a connection (architecture.md sections 3.4 and 6). A report that the adapter
+// reads from its vendor is laid out from what the vendor gives. Every other report is computed
+// on the accrual basis from the records of the connection.
 
 type Input = z.input<typeof ReportRequest>;
 type Asked<K extends ReportKind> = Omit<Extract<Input, { kind: K }>, 'kind'>;
@@ -51,8 +63,19 @@ export interface Reports {
   agedPayables(request: Asked<'aged_payables'>): Promise<Result<AgedReport>>;
 }
 
-/** The records a report is computed from. */
+/**
+ * Reads a report from the vendor. It gives `undefined`, and sends nothing, when the adapter that
+ * serves the company has no handler for the report.
+ */
+export type NativeReader = {
+  readonly [K in NativeReportKind]: (
+    request: NativeRequests[K],
+  ) => Promise<Result<NativeReportOf<K> | undefined>>;
+};
+
+/** The records a report is computed from, and the reports the vendor computes. */
 export interface ReportSources {
+  readonly native: NativeReader;
   readonly company: () => Promise<Result<CompanyInfo>>;
   readonly accounts: Pick<Records<'account'>, 'all'>;
   readonly contacts: Pick<Records<'contact'>, 'all'>;
@@ -86,7 +109,7 @@ async function collect<T>(
   return ok(found);
 }
 
-/** The request, checked, when the connection can compute it. */
+/** The request, checked, when the connection lists the report and its basis. */
 function permit<
   T extends { readonly kind: ReportKind; readonly basis?: ReportBasis },
   I,
@@ -97,16 +120,16 @@ function permit<
   }
   const { kind, basis = COMPUTED } = checked.value;
   const listed = capabilities.reports[kind]?.basis ?? [];
-  return basis === COMPUTED && listed.includes(basis)
-    ? checked
-    : err(createError('unsupported'));
+  return listed.includes(basis) ? checked : err(createError('unsupported'));
 }
 
-/** The chart and the lines from `from` to `to`, grouped by account. */
-async function readLedger(
-  sources: ReportSources,
-  { from, to }: { readonly from: LocalDate; readonly to: LocalDate },
-): Promise<Result<Ledger>> {
+interface Chart {
+  readonly company: CompanyInfo;
+  readonly accounts: readonly Account[];
+}
+
+/** The company and its whole chart of accounts, archived accounts too. */
+async function readChart(sources: ReportSources): Promise<Result<Chart>> {
   const company = await sources.company();
   if (!company.ok) {
     return company;
@@ -114,17 +137,100 @@ async function readLedger(
   const accounts = await collect(
     sources.accounts.all({ includeArchived: true }),
   );
-  if (!accounts.ok) {
-    return accounts;
-  }
+  return accounts.ok
+    ? ok({ company: company.value, accounts: accounts.value })
+    : accounts;
+}
+
+/** The chart and its lines from `from` to `to`, grouped by account. */
+async function readLedger(
+  sources: ReportSources,
+  chart: Chart,
+  { from, to }: { readonly from: LocalDate; readonly to: LocalDate },
+): Promise<Result<Ledger>> {
   const lines = await collect(sources.ledgerLines.all({ from, to }));
-  return lines.ok
-    ? ledgerOf({
-        company: company.value,
-        accounts: accounts.value,
-        lines: lines.value,
-      })
-    : lines;
+  return lines.ok ? ledgerOf({ ...chart, lines: lines.value }) : lines;
+}
+
+/** Lays out what the vendor gave, when each balance is for an account of the chart. */
+function fromNative<T, N extends NativeBalances, R>(
+  chart: Chart,
+  given: { readonly native: N; readonly request: T },
+  layout: (balances: Balances, native: N, request: T) => R,
+): Result<R> {
+  const balances = balancesFrom({ ...chart, ...given.native });
+  return balances.ok
+    ? ok(layout(balances.value, given.native, given.request))
+    : balances;
+}
+
+type NativePlan<T, R, N> = Plan<T, R> & {
+  readonly read: (request: T, chart: Chart) => Promise<Result<N | undefined>>;
+  readonly layout: (balances: Balances, native: N, request: T) => R;
+};
+
+/**
+ * Reads the report from the vendor when the adapter can, and computes it from the ledger when
+ * the basis is the one core computes.
+ */
+async function served<
+  T extends { readonly basis: ReportBasis },
+  R,
+  N extends NativeBalances,
+>(
+  sources: ReportSources,
+  request: T,
+  plan: NativePlan<T, R, N>,
+): Promise<Result<R>> {
+  const chart = await readChart(sources);
+  if (!chart.ok) {
+    return chart;
+  }
+  const native = await plan.read(request, chart.value);
+  if (!native.ok) {
+    return native;
+  }
+  if (native.value !== undefined) {
+    const given = { native: native.value, request };
+    return fromNative(chart.value, given, plan.layout);
+  }
+  return request.basis === COMPUTED
+    ? await computed(sources, { chart: chart.value, request }, plan)
+    : err(createError('unsupported'));
+}
+
+/** Checks the request, then reads or computes the report. */
+async function statement<
+  T extends { readonly kind: ReportKind; readonly basis: ReportBasis },
+  I,
+  R,
+  N extends NativeBalances,
+>(
+  { sources, settings }: Context,
+  asked: { readonly schema: z.ZodType<T, I>; readonly value: I },
+  plan: NativePlan<T, R, N>,
+): Promise<Result<R>> {
+  const request = permit(asked.schema, asked.value, settings.capabilities);
+  return request.ok ? await served(sources, request.value, plan) : request;
+}
+
+/** How a report is computed from the ledger. */
+interface Plan<T, R> {
+  readonly period: (request: T) => {
+    readonly from: LocalDate;
+    readonly to: LocalDate;
+  };
+  readonly compute: (ledger: Ledger, request: T) => R;
+}
+
+/** Reads the ledger the request needs, and computes the report from it. */
+async function computed<T, R>(
+  sources: ReportSources,
+  { chart, request }: { readonly chart: Chart; readonly request: T },
+  plan: Plan<T, R>,
+): Promise<Result<R>> {
+  const ledger = await readLedger(sources, chart, plan.period(request));
+  return ledger.ok ? ok(plan.compute(ledger.value, request)) : ledger;
 }
 
 /** Checks the request, reads the ledger it needs, and computes the report from it. */
@@ -133,22 +239,26 @@ async function fromLedger<
   I,
   R,
 >(
-  { sources, settings }: Context,
+  context: Context,
   asked: { readonly schema: z.ZodType<T, I>; readonly value: I },
-  plan: {
-    readonly period: (request: T) => {
-      readonly from: LocalDate;
-      readonly to: LocalDate;
-    };
-    readonly compute: (ledger: Ledger, request: T) => R;
-  },
+  plan: Plan<T, R>,
 ): Promise<Result<R>> {
-  const request = permit(asked.schema, asked.value, settings.capabilities);
+  const request = permit(
+    asked.schema,
+    asked.value,
+    context.settings.capabilities,
+  );
   if (!request.ok) {
     return request;
   }
-  const ledger = await readLedger(sources, plan.period(request.value));
-  return ledger.ok ? ok(plan.compute(ledger.value, request.value)) : ledger;
+  const chart = await readChart(context.sources);
+  return chart.ok
+    ? await computed(
+        context.sources,
+        { chart: chart.value, request: request.value },
+        plan,
+      )
+    : chart;
 }
 
 interface Context {
@@ -242,36 +352,93 @@ const untilTo = ({ to }: { readonly to: LocalDate }) => ({
   to,
 });
 
+const layoutTrial = (
+  balances: Balances,
+  _native: NativeBalances,
+  request: ReportRequestOf<'trial_balance'>,
+): TrialBalance => trialBalanceOf(balances, request);
+
+const layoutPeriod = (
+  balances: Balances,
+  _native: NativeBalances,
+  request: ReportRequestOf<'profit_and_loss'>,
+): ProfitAndLoss => profitAndLossOf(balances, request);
+
+const layoutSheet = (
+  balances: Balances,
+  sheet: NativeReportOf<'balance_sheet'>,
+  request: ReportRequestOf<'balance_sheet'>,
+): BalanceSheet => balanceSheetOf({ ...sheet, balances }, request);
+
+/** What a handler of the reports of one day is asked: the request and the start of its fiscal year. */
+const onDay = <R extends { readonly asOf: LocalDate }>(
+  request: R,
+  { fiscalYearStartMonth, fiscalYearStartDay }: CompanyInfo,
+): R & InFiscalYear => ({
+  ...request,
+  fiscalYearStart: fiscalYearStart(
+    request.asOf,
+    fiscalYearStartMonth,
+    fiscalYearStartDay,
+  ),
+});
+
+/** The trial balance, read from the vendor when it can, computed otherwise. */
+const trialReport =
+  (context: Context): Reports['trialBalance'] =>
+  async value =>
+    await statement(
+      context,
+      { schema: TRIAL, value: { ...value, kind: 'trial_balance' } },
+      {
+        period: untilAsOf,
+        compute: trialBalance,
+        read: async (request, { company }) =>
+          await context.sources.native.trial_balance(onDay(request, company)),
+        layout: layoutTrial,
+      },
+    );
+
+/** The balance sheet, read from the vendor when it can, computed otherwise. */
+const sheetReport =
+  (context: Context): Reports['balanceSheet'] =>
+  async value =>
+    await statement(
+      context,
+      { schema: SHEET, value: { ...value, kind: 'balance_sheet' } },
+      {
+        period: untilAsOf,
+        compute: balanceSheet,
+        read: async (request, { company }) =>
+          await context.sources.native.balance_sheet(onDay(request, company)),
+        layout: layoutSheet,
+      },
+    );
+
 /** The reports of the balances on one day. */
-function dayReports(
+const dayReports = (
   context: Context,
-): Pick<Reports, 'trialBalance' | 'balanceSheet'> {
-  return {
-    trialBalance: async value =>
-      await fromLedger(
-        context,
-        { schema: TRIAL, value: { ...value, kind: 'trial_balance' } },
-        { period: untilAsOf, compute: trialBalance },
-      ),
-    balanceSheet: async value =>
-      await fromLedger(
-        context,
-        { schema: SHEET, value: { ...value, kind: 'balance_sheet' } },
-        { period: untilAsOf, compute: balanceSheet },
-      ),
-  };
-}
+): Pick<Reports, 'trialBalance' | 'balanceSheet'> => ({
+  trialBalance: trialReport(context),
+  balanceSheet: sheetReport(context),
+});
 
 /** The reports of what moved in a period. */
 function periodReports(
   context: Context,
 ): Pick<Reports, 'profitAndLoss' | 'generalLedger'> {
+  const { native } = context.sources;
   return {
     profitAndLoss: async value =>
-      await fromLedger(
+      await statement(
         context,
         { schema: PL, value: { ...value, kind: 'profit_and_loss' } },
-        { period: inPeriod, compute: profitAndLoss },
+        {
+          period: inPeriod,
+          compute: profitAndLoss,
+          read: async request => await native.profit_and_loss(request),
+          layout: layoutPeriod,
+        },
       ),
     generalLedger: async value =>
       await fromLedger(

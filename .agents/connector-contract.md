@@ -44,7 +44,7 @@ export interface Adapter {
   readonly classify: Classifier;
   readonly company: CompanyHandler;
   readonly objects: ObjectHandlers;
-  readonly reports: ReportHandlers;
+  readonly reports?: ReportHandlers;
   readonly ledger?: LedgerHandler;          // needed for any computed report except aging
 }
 ```
@@ -167,13 +167,31 @@ export interface LedgerHandler {
   list(ctx: CallContext, query: LedgerQuery): Promise<Result<Page<LedgerLine>>>;
 }
 
+export type NativeReportKind = 'trial_balance' | 'profit_and_loss' | 'balance_sheet';
+
+export interface InFiscalYear {
+  readonly fiscalYearStart: LocalDate;
+}
+
+export interface NativeRequests {
+  readonly trial_balance: ReportRequestOf<'trial_balance'> & InFiscalYear;
+  readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
+  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & InFiscalYear;
+}
+
 export type ReportHandlers = {
-  readonly [K in ReportKind]?: (ctx: CallContext, request: ReportRequestOf<K>) => Promise<Result<NativeReportOf<K>>>;
+  readonly [K in NativeReportKind]?: (ctx: CallContext, request: NativeRequests[K]) => Promise<Result<NativeReportOf<K>>>;
 };
-// NativeReportOf<K> is the amounts of the report without its layout: per column, an amount for each account (or for a
-// StatementSection, when tied to no account), and the totals the vendor states. Core builds the report from it. Its
-// schemas and ReportHandlers are written with the first connector that has a native report (M5), against that vendor's
-// report API. Until then an adapter has no `reports`, and core computes every report.
+// fiscalYearStart is the first day of the fiscal year that holds asOf. Core works it out from the company's fiscal year
+// start, the same way it does for a computed balance sheet, so a handler never works out a fiscal year itself. A
+// vendor that closes each fiscal year into retained earnings needs it to undo that close.
+// NativeReportOf<K> is the report without its layout (src/contract/native-reports.ts):
+// - trial_balance and profit_and_loss: { balances: { accountId, balance }[] }.
+// - balance_sheet: the same, plus retainedEarnings (net income of every fiscal year before the one containing asOf)
+//   and currentYearEarnings (net income from the start of that fiscal year to asOf).
+// A balance is in home currency minor units, positive for a debit. The two earnings are positive for a profit. Each
+// account appears at most once and is an account of the chart. Totals the vendor states are not passed: core adds up
+// the balances, so the totals always match the rows. An account the vendor leaves out has no balance.
 ```
 
 Rules for handlers:
@@ -277,7 +295,9 @@ contract suite runs it, so a faulty connector does not ship, and hosts do not pa
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
 - a report is declared with neither a handler nor the data core needs to compute it (ledger handler and account list for
-  statements; invoice or bill list, and contact list, for aging);
+  statements; invoice or bill list, and contact list, for aging). A report with a handler needs only the account list;
+- a report lists a basis other than `accrual` and has no handler, since core computes accrual only;
+- an adapter has a report handler for a report its capabilities do not list;
 - `optimisticConcurrency` is true for an object with no `update`.
 
 ## 10. Testkit suites

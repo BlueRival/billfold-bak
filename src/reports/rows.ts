@@ -1,10 +1,9 @@
 import type { MinorAmount } from '../model/primitives';
 import type { StatementRow, StatementSection } from '../model/reports';
-import type { LedgerLine } from '../model/journals';
-import { SECTION, balanceOf, usualSign } from './ledger';
-import type { Entry } from './ledger';
+import type { Balances } from './balances';
+import { SECTION, usualSign } from './ledger';
 
-/** The rows of one section: an account row for each account in it with lines, then its total. */
+/** The rows of one section: an account row for each account in it with a balance, then its total. */
 export interface Block {
   readonly rows: readonly StatementRow[];
   readonly total: MinorAmount;
@@ -12,20 +11,16 @@ export interface Block {
 
 /** The account rows of a section and their total. An amount on the usual side is positive. */
 export function sectionOf(
-  entries: readonly Entry[],
+  { accounts, amounts }: Balances,
   section: StatementSection,
-  test: (line: LedgerLine) => boolean,
 ): Block {
-  const amounts = entries
-    .filter(
-      ({ account, lines }) =>
-        SECTION[account.type] === section && lines.some(test),
-    )
-    .map(({ account, lines }) => ({
-      account,
-      amount: balanceOf(lines, test) * usualSign(account.type),
-    }));
-  const rows = amounts.map(({ account, amount }): StatementRow => ({
+  const shown = accounts.flatMap(account => {
+    const balance = amounts.get(account.id);
+    return SECTION[account.type] === section && balance !== undefined
+      ? [{ account, amount: balance * usualSign(account.type) }]
+      : [];
+  });
+  const rows = shown.map(({ account, amount }): StatementRow => ({
     kind: 'account',
     section,
     depth: 1,
@@ -34,7 +29,7 @@ export function sectionOf(
     accountType: account.type,
     amounts: [amount],
   }));
-  const total = amounts.reduce((sum, { amount }) => sum + amount, 0);
+  const total = shown.reduce((sum, { amount }) => sum + amount, 0);
   return { rows: [...rows, totalRow(section, total)], total };
 }
 

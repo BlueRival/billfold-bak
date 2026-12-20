@@ -255,14 +255,19 @@ from the testkit and never wait in real time.
 
 Two sources, chosen per report and per connector:
 
-- `native`: the connector calls the vendor's report API and returns amounts per account. Core lays the report out.
+- `native`: the connector calls the vendor's report API and returns a balance per account (connector-contract.md
+  section 5). Core checks that each balance is for one account of the chart, then lays the report out.
 - `computed`: core computes the report from unified data the connector supplies (accounts, ledger lines, open
   documents, company info), with pure functions in `reports/`.
 
-Core uses the native source when the adapter has a handler for the report and the basis, and computes otherwise. The
-host does not choose and is not told: the report has the same layout and rules either way. Version 1 computes accrual
-basis only, so cash basis is in `capabilities()` only where it is native. A cash request that no native handler serves
-gives `unsupported`. Until the first native handler exists (M5), every report is computed.
+Both sources meet in one value: the chart of accounts and a balance per account (`reports/balances.ts`). Core lays every
+trial balance, profit and loss and balance sheet out from it, so the host gets the same layout and rules whichever
+source made it. The host does not choose and is not told.
+
+Core uses the native source when the adapter has a handler for the report, for every basis the adapter lists for it.
+Without a handler, core computes, on the accrual basis only. So cash basis is in `capabilities()` only where it is
+native, and `checkConnector` finds a listed basis other than accrual that no handler serves. Native handlers exist for
+the trial balance, the profit and loss and the balance sheet. The general ledger and aging are always computed.
 
 Computation rules:
 
@@ -277,8 +282,8 @@ Computation rules:
   runtime does not know. Another day gives `unsupported`, because a document gives only its current balance. Historical
   aging needs payment history and comes later.
 - A report that needs all history (trial balance, balance sheet, the opening balances of the general ledger) reads the
-  ledger from 1900-01-01. If a vendor refuses or slows down on dates that old, `Capabilities` gets a generic earliest
-  ledger date, decided in this spec first.
+  ledger from 1900-01-01. QuickBooks Online accepts that date (sandbox, 2026-12-19). If a vendor refuses or slows down
+  on dates that old, `Capabilities` gets a generic earliest ledger date, decided in this spec first.
 - All computed amounts are in the company's home currency, from the ledger lines' home amounts.
 
 Correctness check: for connectors with both native and computed reports available (QuickBooks Online and Xero
