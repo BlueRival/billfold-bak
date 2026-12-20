@@ -108,6 +108,10 @@ export const FieldCapability = z
     excludes: z.array(z.string().min(1)).readonly().exactOptional(),
     /** Fields beside it, by path, that a new record must have when it has this one. */
     needs: z.array(z.string().min(1)).readonly().exactOptional(),
+    /** The most entries a list field can hold, when there is a limit. */
+    maxItems: z.int().positive().exactOptional(),
+    /** The path of a top-level field whose value this field must have. */
+    equals: z.string().min(1).exactOptional(),
   })
   .readonly();
 export type FieldCapability = z.infer<typeof FieldCapability>;

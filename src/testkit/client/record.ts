@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import type { JsonValue } from '../../contract/http';
-import type { ObjectCapabilities } from '../../model/operations';
+import type {
+  FieldCapability,
+  ObjectCapabilities,
+} from '../../model/operations';
 import { tableFor } from '../../runtime/enforce';
 import type { Issue, Write } from '../../runtime/enforce';
 import {
   fieldsOf,
+  isList,
   join as joinField,
   partsOf,
   placesOf,
@@ -70,10 +74,23 @@ export function canWrite(
   return can !== 'unsupported';
 }
 
-/** The end of a text that is too long for its field. Other values stay as they are. */
-function fit({ value, field }: Place, { fields }: Table): JsonValue {
-  const most = fields[field]?.maxLength ?? Infinity;
-  return typeof value === 'string' ? value.slice(-most) : value;
+/**
+ * The end of a text that is too long for its field, the first entries of a list that is too long,
+ * and the value of the field that a field must equal. Other values stay as they are.
+ */
+function fit(
+  { value }: Place,
+  { maxLength = Infinity, maxItems, equals }: FieldCapability,
+  record: Fields,
+): JsonValue {
+  const other = equals === undefined ? undefined : record[equals];
+  if (other !== undefined) {
+    return other;
+  }
+  if (isList(value)) {
+    return value.slice(0, maxItems);
+  }
+  return typeof value === 'string' ? value.slice(-maxLength) : value;
 }
 
 /** An object without the fields that its other fields exclude. Other values stay as they are. */
@@ -100,8 +117,9 @@ export function keep(record: Fields, all: Table, write: Write): Fields {
     if (field === 'post') {
       return write === 'create' ? value : undefined;
     }
-    if (canWrite(table.fields, field, write)) {
-      return apartFrom(fit(place, table), field, table);
+    const own = table.fields[field];
+    if (own !== undefined && own[write] !== 'unsupported') {
+      return apartFrom(fit(place, own, record), field, table);
     }
     // A new record needs each of its lists, so one that cannot be written is empty.
     const isNeeded = write === 'create' || field.includes('.');

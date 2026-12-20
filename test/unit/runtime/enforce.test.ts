@@ -204,3 +204,44 @@ describe('fields that go together', () => {
     expect(ObjectCapabilities.parse(able(FIELDS))).toEqual(able(FIELDS));
   });
 });
+
+describe('lists with a limit, and fields that equal another', () => {
+  const FIELDS = {
+    amount: field(),
+    allocations: field({ maxItems: 1 }),
+    'allocations.amount': field({ equals: 'amount' }),
+  };
+  const one = { amount: 5, allocations: [{ amount: 5 }] };
+
+  it('passes a record inside both', () => {
+    expect(paths(one, FIELDS)).toEqual([]);
+  });
+
+  it('refuses a list with more entries, at the path of the list', () => {
+    const input = { ...one, allocations: [{ amount: 5 }, { amount: 5 }] };
+    expect(paths(input, FIELDS)).toEqual(['allocations']);
+  });
+
+  it('refuses a value that differs from the field it equals, at its own path', () => {
+    const input = { ...one, allocations: [{ amount: 4 }] };
+    expect(paths(input, FIELDS)).toEqual(['allocations.0.amount']);
+  });
+
+  it('checks both in an update', () => {
+    const input = { amount: 5, allocations: [{ amount: 4 }, { amount: 5 }] };
+    expect(paths(input, FIELDS, 'update')).toEqual([
+      'allocations',
+      'allocations.0.amount',
+    ]);
+  });
+
+  it('leaves the value to the connector when the change does not name the other field', () => {
+    expect(paths({ allocations: [{ amount: 4 }] }, FIELDS, 'update')).toEqual(
+      [],
+    );
+  });
+
+  it('are a valid part of the capabilities', () => {
+    expect(ObjectCapabilities.parse(able(FIELDS))).toEqual(able(FIELDS));
+  });
+});

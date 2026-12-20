@@ -1,7 +1,7 @@
 import type { JsonValue } from '../contract/http';
 import type { BillfoldError } from '../model/errors';
 import type { FieldCapability, ObjectCapabilities } from '../model/operations';
-import { fieldsOf, isEmptyList, join, partsOf } from './places';
+import { fieldsOf, isEmptyList, isList, join, partsOf } from './places';
 import type { Place } from './places';
 
 export type Issue = NonNullable<BillfoldError['issues']>[number];
@@ -11,6 +11,7 @@ type Fields = Readonly<Record<string, JsonValue>>;
 interface Table {
   readonly can: ObjectCapabilities;
   readonly write: Write;
+  readonly record: Fields;
 }
 
 const NO_FIELD = 'This connection cannot write this field.';
@@ -62,20 +63,49 @@ function findPairs(place: Place, { can, write }: Table): readonly Issue[] {
   });
 }
 
-function checkValue(
+/** What is wrong with the size of a list, or with a value that must equal another field. */
+function checkShape(
   { value, path }: Place,
-  { values, maxLength }: FieldCapability,
+  { maxItems = Infinity, equals }: FieldCapability,
+  record: Fields,
 ): readonly Issue[] {
-  if (value === null || typeof value === 'object') {
-    return [];
+  if (isList(value) && value.length > maxItems) {
+    return [{ path, message: `The most entries are ${String(maxItems)}.` }];
   }
+  const other = equals === undefined ? undefined : record[equals];
+  return other === undefined || other === value
+    ? []
+    : [
+        {
+          path,
+          message: `This connection needs the value of ${String(equals)} here.`,
+        },
+      ];
+}
+
+/** What is wrong with a value that is neither a list nor an object. */
+function checkPlain(
+  [value, path]: readonly [string | number | boolean, string],
+  { values, maxLength: most = Infinity }: FieldCapability,
+): readonly Issue[] {
   if (values?.includes(String(value)) === false) {
     return [{ path, message: NO_VALUE }];
   }
-  const most = maxLength ?? Infinity;
   return typeof value === 'string' && value.length > most
     ? [{ path, message: `The longest text is ${String(most)} characters.` }]
     : [];
+}
+
+function checkValue(
+  place: Place,
+  field: FieldCapability,
+  record: Fields,
+): readonly Issue[] {
+  const shape = checkShape(place, field, record);
+  const { value, path } = place;
+  return shape.length > 0 || value === null || typeof value === 'object'
+    ? shape
+    : checkPlain([value, path], field);
 }
 
 function checkPost({ value, path }: Place, { can }: Table): readonly Issue[] {
@@ -106,7 +136,7 @@ function checkPlace(
       : [{ path: place.path, message: NO_FIELD }];
     return { isKnown: false, issues };
   }
-  return { isKnown: true, issues: checkValue(place, field) };
+  return { isKnown: true, issues: checkValue(place, field, table.record) };
 }
 
 /** The table of one record: the fields of each case it matches replace those of the object. */
@@ -134,7 +164,7 @@ export function findUnsupported(
   can: ObjectCapabilities,
   write: Write,
 ): readonly Issue[] {
-  const table = { can: tableFor(can, record), write };
+  const table = { can: tableFor(can, record), write, record };
   const issues: Issue[] = [];
   const places: Place[] = [{ value: record, field: '', path: '' }];
   // The list grows while it is walked, until every part has had its turn.
