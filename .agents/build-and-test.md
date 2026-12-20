@@ -105,8 +105,10 @@ Layers:
    it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
    compile. `npm run test:pack` packs the package as `npm publish` would (`bin/pack-test.mts`), fails on any packed
    file that the `files` list in `package.json` does not allow and on any file that `exports` names but the package
-   lacks, installs the packed file offline into an empty project, and loads each entry point there with `import` and
-   with `require`.
+   lacks, installs the packed file into an empty project (npm takes what it can from its cache), and loads each entry
+   point there with `import` and with `require`. Then it runs there each `javascript` code block of
+   `site/pages/overview/examples/`, the examples of the website's overview page, and fails when one does not print
+   exactly its lines that start with `// ` (`bin/example-rules.mts`).
 4. Live tests (`test/live/`, `npm run test:live`): opt-in, against vendor sandboxes, need env vars named in each
    connector's README. They settle unsettled specifics and record new fixtures (scrubbed). Never run in `npm test` or
    in CI by default.
