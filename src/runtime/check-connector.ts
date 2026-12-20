@@ -69,6 +69,33 @@ function checkFields(type: ObjectType, fields: Entry['fields']): Faults {
   ];
 }
 
+const parentOf = (field: string): string =>
+  field.slice(0, Math.max(field.lastIndexOf('.'), 0));
+
+/** The paths of a field's list of others that are not fields beside it. */
+function checkOthers(
+  all: readonly string[],
+  name: string,
+  [kind, others]: readonly [string, readonly string[]],
+): readonly string[] {
+  return others.flatMap((other, index) =>
+    all.includes(other) && parentOf(other) === parentOf(name)
+      ? []
+      : [`${name}.${kind}.${String(index)}`],
+  );
+}
+
+/** Each field that another goes with, and that is not a field beside it. */
+function checkPairs(type: ObjectType, fields: Entry['fields']): Faults {
+  const all = listFields(type);
+  return Object.entries(fields)
+    .flatMap(([name, { excludes = [], needs = [] }]) => [
+      ...checkOthers(all, name, ['excludes', excludes]),
+      ...checkOthers(all, name, ['needs', needs]),
+    ])
+    .map(path => ({ path, message: 'It is not a field beside this one.' }));
+}
+
 /** The fields a case names that the record does not have. */
 function checkCases(type: ObjectType, cases: Entry['cases']): Faults {
   const all = listFields(type);
@@ -100,6 +127,7 @@ function checkObject(adapter: Adapter, type: ObjectType): Faults {
     entry.optimisticConcurrency && !operations.includes('update');
   return [
     ...within('fields', checkFields(type, entry.fields)),
+    ...within('fields', checkPairs(type, entry.fields)),
     ...checkCases(type, entry.cases),
     ...(isUnused
       ? [{ path: 'optimisticConcurrency', message: 'There is no update.' }]

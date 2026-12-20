@@ -104,6 +104,10 @@ export const FieldCapability = z
     maxLength: z.int().positive().exactOptional(),
     /** The values that can be written, when not all of them can. */
     values: z.array(z.string()).readonly().exactOptional(),
+    /** Fields beside it, by path, that cannot be written when it is. */
+    excludes: z.array(z.string().min(1)).readonly().exactOptional(),
+    /** Fields beside it, by path, that a new record must have when it has this one. */
+    needs: z.array(z.string().min(1)).readonly().exactOptional(),
   })
   .readonly();
 export type FieldCapability = z.infer<typeof FieldCapability>;

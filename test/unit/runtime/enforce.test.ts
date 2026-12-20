@@ -151,3 +151,56 @@ describe('the cases of a table', () => {
     expect(ObjectCapabilities.parse(can)).toEqual(can);
   });
 });
+
+describe('fields that go together', () => {
+  const FIELDS = {
+    lines: field(),
+    'lines.accountId': field({ excludes: ['lines.quantity', 'lines.price'] }),
+    'lines.itemId': field({ needs: ['lines.quantity'] }),
+    'lines.quantity': field(),
+    'lines.price': field(),
+  };
+  const linePaths = (
+    lines: readonly Readonly<Record<string, JsonValue>>[],
+    write: 'create' | 'update' = 'create',
+  ) =>
+    findUnsupported({ lines }, able(FIELDS), write).map(
+      ({ path, message }) => `${path}: ${message}`,
+    );
+
+  it('may not be written beside a field that excludes them', () => {
+    expect(
+      linePaths([
+        { accountId: '1' },
+        { accountId: '1', quantity: '2', price: '3' },
+      ]),
+    ).toEqual([
+      'lines.1.quantity: This connection cannot write this field together with accountId.',
+      'lines.1.price: This connection cannot write this field together with accountId.',
+    ]);
+  });
+
+  it('must be written beside a field that needs them', () => {
+    expect(
+      linePaths([{ itemId: '1', quantity: '2' }, { itemId: '1' }]),
+    ).toEqual([
+      'lines.1.quantity: This connection needs this field together with itemId.',
+    ]);
+  });
+
+  it('are checked in a change too, apart from what a change leaves out', () => {
+    expect(
+      linePaths([{ accountId: '1', quantity: '2' }, { itemId: '1' }], 'update'),
+    ).toEqual([
+      'lines.0.quantity: This connection cannot write this field together with accountId.',
+    ]);
+  });
+
+  it('say nothing about a field that is not written', () => {
+    expect(linePaths([{ quantity: '2', price: '3' }])).toEqual([]);
+  });
+
+  it('are a valid part of the capabilities', () => {
+    expect(ObjectCapabilities.parse(able(FIELDS))).toEqual(able(FIELDS));
+  });
+});
