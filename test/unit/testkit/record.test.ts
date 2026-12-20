@@ -82,6 +82,19 @@ describe('a record of the client suite', () => {
     });
   });
 
+  it('keeps as many entries as a list holds, and the value a field must equal', () => {
+    const record = { amount: 5, allocations: [{ amount: 3 }, { amount: 2 }] };
+    const can = table({
+      amount: YES,
+      allocations: { ...YES, maxItems: 1 },
+      'allocations.amount': { ...YES, equals: 'amount' },
+    });
+    expect(keep(record, can, 'create')).toEqual({
+      amount: 5,
+      allocations: [{ amount: 5 }],
+    });
+  });
+
   it('finds what reads back as something else', () => {
     const can = table({
       name: YES,

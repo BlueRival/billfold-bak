@@ -396,6 +396,8 @@ export const FieldCapability = z.object({
   values: z.array(z.string()).readonly().optional(),         // enum fields, when only some values can be written
   excludes: z.array(z.string()).readonly().optional(),       // paths of fields beside it that cannot be written with it
   needs: z.array(z.string()).readonly().optional(),          // paths of fields beside it that a new record must have with it
+  maxItems: z.number().int().positive().optional(),          // list fields, when there is a limit on the entries
+  equals: z.string().min(1).optional(),                      // path of a top-level field whose value this one must have
 }).readonly();
 
 // Narrower entries for the records that have every value in `when`, for example the contacts that are vendors.
@@ -449,6 +451,12 @@ What a host can rely on:
   the path of the excluded field. A field it needs is checked in a create only, and is refused at its own path when it
   is missing. Example: a system whose account lines hold no quantity, and whose item lines need one, gives
   `lines.accountId` the entry `excludes: ['lines.quantity']` and `lines.itemId` the entry `needs: ['lines.quantity']`.
+- Where a list holds only so many entries, `maxItems` says how many. Where a field must have the value of a top-level
+  field of the same record, `equals` names that field. Both are checked in a create and an update; a list with more
+  entries, or a value that differs from the named field, is refused at the path of the field. Example: a system where a
+  payment pays one document with its whole amount gives `allocations` the entry `maxItems: 1` and `allocations.amount`
+  the entry `equals: 'amount'`. An update that changes only one of the two fields is checked by the connector, which
+  knows the record.
 - Core applies the cases a record matches before it checks a create, and before it checks an update whose changes have
   every field of `when`. An update that does not name them is checked against a case by the connector, which knows the
   record; it refuses with `unsupported` and the same paths core would give. A host that holds the record can match the
