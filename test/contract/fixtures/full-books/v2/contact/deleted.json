@@ -1,0 +1,5 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "delete",
+  "response": { "status": 200, "headers": {}, "body": null }
+}

@@ -43,12 +43,15 @@ describe('reading fixtures', () => {
     ]);
   });
 
-  it('reads the company and the ledger as objects', () => {
+  it('reads the company and the ledger lines as objects', () => {
     const { cases } = readFixtures([
       file('v1/company/one.json', read),
-      file('v1/ledger/one.json', { ...read, operation: 'list' }),
+      file('v1/ledger_line/one.json', { ...read, operation: 'list' }),
     ]);
-    expect(cases.map(({ object }) => object)).toEqual(['company', 'ledger']);
+    expect(cases.map(({ object }) => object)).toEqual([
+      'company',
+      'ledger_line',
+    ]);
   });
 
   it('reads the answers of the sign-in service apart from the adapters', () => {
@@ -87,6 +90,18 @@ describe('reading fixtures', () => {
       'fixtures/v1/widget/one.json',
       'fixtures/auth/login.json',
       'fixtures/v1/one.json',
+    ]);
+  });
+
+  it('refuses an operation that the company does not have', () => {
+    const { issues } = readFixtures([
+      file('v1/company/one.json', { ...read, operation: 'create' }),
+    ]);
+    expect(issues).toEqual([
+      {
+        path: 'fixtures/v1/company/one.json',
+        message: 'The operation of company is get.',
+      },
     ]);
   });
 

@@ -1,0 +1,28 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "create",
+  "input": {
+    "name": "Ada",
+    "isCustomer": true,
+    "isVendor": false,
+    "addresses": []
+  },
+  "request": {
+    "name": "Ada",
+    "is_customer": true,
+    "is_vendor": false,
+    "addresses": []
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "7",
+      "status": "active",
+      "name": "Ada",
+      "is_customer": true,
+      "is_vendor": false,
+      "addresses": []
+    }
+  }
+}

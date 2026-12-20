@@ -1,0 +1,17 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "update",
+  "input": { "name": "Ada" },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "7",
+      "status": "active",
+      "name": "Ada",
+      "isCustomer": true,
+      "isVendor": false,
+      "addresses": []
+    }
+  }
+}

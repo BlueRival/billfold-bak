@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import type { JsonValue } from '../../contract/http';
 import { createError, ErrorCode } from '../../model/errors';
 import { err } from '../../model/result';
 import type { Result } from '../../model/result';
@@ -12,20 +13,23 @@ import { validate } from '../../runtime/validate';
 import { ObjectType, Operation } from '../../model/operations';
 import type { Issue } from '../../runtime/enforce';
 
+/** Any JSON value, read only. */
+const Json: z.ZodType<JsonValue> = z.json();
+
 const isSuccess = (status: number): boolean => status >= 200 && status < 300;
 
 const Response = z
   .strictObject({
     status: z.int().min(100).max(599),
     headers: z.record(z.string(), z.string()).readonly(),
-    body: z.json(),
+    body: Json,
   })
   .readonly();
 
 const Recorded = {
   /** The vendor doc URL, or 'sandbox YYYY-MM-DD'. */
   source: z.string().min(1),
-  request: z.json().optional(),
+  request: Json.optional(),
   response: Response,
   expected: z
     .strictObject({ code: ErrorCode, retryable: z.boolean() })
@@ -60,14 +64,14 @@ export const Fixture = z
   .strictObject({
     ...Recorded,
     operation: Operation,
-    input: z.json().optional(),
+    input: Json.optional(),
   })
   .refine(hasExpected, NEEDS_EXPECTED)
   .readonly();
 export type Fixture = z.infer<typeof Fixture>;
 
-/** What a fixture folder may name: an object, the company or the ledger. */
-const FixtureObject = z.enum([...ObjectType.options, 'company', 'ledger']);
+/** What a fixture folder may name: an object or the company. */
+const FixtureObject = z.enum([...ObjectType.options, 'company']);
 export type FixtureObject = z.infer<typeof FixtureObject>;
 
 const AuthStep = z.enum(['exchange', 'refresh', 'revoke']);
@@ -139,6 +143,28 @@ function readAuth(file: FixtureFile, name: string): Read {
   return 'issue' in read ? read : { step: step.data, fixture: read.value };
 }
 
+/** The one operation of the company and of the ledger lines. */
+const ONLY: Readonly<Partial<Record<FixtureObject, Operation>>> = {
+  company: 'get',
+  ledger_line: 'list',
+};
+
+function checkOperation(read: Read): Read {
+  if (!('case' in read)) {
+    return read;
+  }
+  const { object, fixture } = read.case;
+  const only = ONLY[object];
+  return only === undefined || only === fixture.operation
+    ? read
+    : {
+        issue: {
+          path: `fixtures/${read.case.adapterId}/${object}/${read.case.name}.json`,
+          message: `The operation of ${object} is ${only}.`,
+        },
+      };
+}
+
 function readCase(file: FixtureFile, parts: readonly string[]): Read {
   const [adapterId = '', folder, name = ''] = parts;
   const object = FixtureObject.safeParse(folder);
@@ -156,7 +182,7 @@ function readOne(file: FixtureFile): Read {
   const [first, second] = parts;
   return first === 'auth' && second !== undefined && parts.length === 2
     ? readAuth(file, second)
-    : readCase(file, parts);
+    : checkOperation(readCase(file, parts));
 }
 
 /** Reads the fixtures of a connector from the text of its files. */
