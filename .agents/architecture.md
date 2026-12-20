@@ -261,7 +261,8 @@ Two sources, chosen per report and per connector:
 
 Core uses the native source when the adapter has a handler for the report and the basis, and computes otherwise. The
 host does not choose and is not told: the report has the same layout and rules either way. Version 1 computes accrual
-basis only, so cash basis is in `capabilities()` only where it is native.
+basis only, so cash basis is in `capabilities()` only where it is native. A cash request that no native handler serves
+gives `unsupported`. Until the first native handler exists (M5), every report is computed.
 
 Computation rules:
 
@@ -271,8 +272,13 @@ Computation rules:
 - Balance sheet: asset, liability and equity accounts as of `asOf`, plus retained earnings (net income of all fiscal
   years before the one containing `asOf`) and current year earnings, using the company's fiscal year start.
 - General ledger: per account, opening balance before `from`, lines in range, closing balance.
-- Aging: from open invoices (receivables) or bills (payables) and their due dates, as of today only in version 1.
-  Historical aging needs payment history and comes later.
+- Aging: from open invoices (receivables) or bills (payables), their due dates and their contacts' names, as of today
+  only in version 1. Today is the date in the company's time zone, or in UTC when the company has none or one the
+  runtime does not know. Another day gives `unsupported`, because a document gives only its current balance. Historical
+  aging needs payment history and comes later.
+- A report that needs all history (trial balance, balance sheet, the opening balances of the general ledger) reads the
+  ledger from 1900-01-01. If a vendor refuses or slows down on dates that old, `Capabilities` gets a generic earliest
+  ledger date, decided in this spec first.
 - All computed amounts are in the company's home currency, from the ledger lines' home amounts.
 
 Correctness check: for connectors with both native and computed reports available (QuickBooks Online and Xero

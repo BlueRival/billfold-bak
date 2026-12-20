@@ -70,6 +70,8 @@ const contactsAndLedger = (adapter: Adapter): Adapter => {
           ? {}
           : { ledger_line: objects.ledger_line }),
       },
+      // The reports need lists that this adapter no longer has.
+      reports: {},
     },
     objects: contact === undefined ? {} : { contact },
   };

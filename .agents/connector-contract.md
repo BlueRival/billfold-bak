@@ -172,7 +172,8 @@ export type ReportHandlers = {
 };
 // NativeReportOf<K> is the amounts of the report without its layout: per column, an amount for each account (or for a
 // StatementSection, when tied to no account), and the totals the vendor states. Core builds the report from it. Its
-// schemas are written with the reports, in M4.
+// schemas and ReportHandlers are written with the first connector that has a native report (M5), against that vendor's
+// report API. Until then an adapter has no `reports`, and core computes every report.
 ```
 
 Rules for handlers:
@@ -276,7 +277,7 @@ contract suite runs it, so a faulty connector does not ship, and hosts do not pa
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
 - a report is declared with neither a handler nor the data core needs to compute it (ledger handler and account list for
-  statements; invoice or bill list for aging);
+  statements; invoice or bill list, and contact list, for aging);
 - `optimisticConcurrency` is true for an object with no `update`.
 
 ## 10. Testkit suites

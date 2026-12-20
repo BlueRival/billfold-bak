@@ -19,8 +19,8 @@ const REPORT_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
   profit_and_loss: ['account', 'ledger_line'],
   balance_sheet: ['account', 'ledger_line'],
   general_ledger: ['account', 'ledger_line'],
-  aged_receivables: ['invoice'],
-  aged_payables: ['bill'],
+  aged_receivables: ['invoice', 'contact'],
+  aged_payables: ['bill', 'contact'],
 };
 
 const within = (parent: string, faults: Faults): Faults =>
