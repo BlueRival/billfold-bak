@@ -72,6 +72,8 @@ export const Fixture = z
     ...Recorded,
     operation: Operation,
     input: Json.optional(),
+    /** The id that get, update, void and delete are called with. */
+    id: z.string().min(1).optional(),
   })
   .refine(hasExpected, NEEDS_EXPECTED)
   .readonly();

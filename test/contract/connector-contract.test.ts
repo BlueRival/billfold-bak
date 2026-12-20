@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Adapter, Connector } from '../../src/contract/connector';
 import type { HttpClient } from '../../src/contract/http';
 import { CompanyInfo } from '../../src/model/company';
-import { ok } from '../../src/model/result';
+import { createError } from '../../src/model/errors';
+import { err, ok } from '../../src/model/result';
 import { RemoteId } from '../../src/model/primitives';
 import { runConnectorContract } from '../../src/testkit/contract/run';
 import { fullBooks, smallBooks } from '../fake/connectors';
@@ -48,6 +49,31 @@ const changed = (
     });
   },
 });
+
+/** Reads one contact, by an id that has a structure of its own, and nothing else. */
+const named = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const declared = adapter.capabilities.objects.contact;
+  return {
+    ...adapter,
+    capabilities: {
+      ...adapter.capabilities,
+      objects: declared === undefined ? {} : { contact: declared },
+      reports: {},
+    },
+    objects:
+      contact?.get === undefined
+        ? {}
+        : {
+            contact: {
+              get: async (ctx, id) =>
+                id === 'contact:12' && contact.get !== undefined
+                  ? await contact.get(ctx, id)
+                  : err(createError('not_found')),
+            },
+          },
+  };
+};
 
 /** Has no records at all, only the company. */
 const bare = (adapter: Adapter): Adapter => ({
@@ -249,6 +275,15 @@ describe('the connector contract suite', () => {
       module: { smallBooks: connector },
       options,
       fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([]);
+  });
+
+  it('calls a record by the id that its fixture names', async () => {
+    const faults = await runConnectorContract({
+      module: { smallBooks: changed(named) },
+      options,
+      fixtures: 'test/contract/fixtures/named',
     });
     expect(faults).toEqual([]);
   });

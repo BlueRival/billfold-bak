@@ -11,7 +11,7 @@ import { partOf } from '../client/parts';
 import type { Part } from '../client/parts';
 import type { Fixture, FixtureObject } from './fixtures';
 
-/** The id that every call by id names. The mock fetch answers whatever the id is. */
+/** The id that a call by id names when its fixture names none. The mock fetch answers whatever the id is. */
 export const FIXTURE_ID = '1';
 
 const AnObject = z.looseObject({});
@@ -26,16 +26,16 @@ export const inputOf = ({ input }: Fixture): object =>
 const nothing = (answer: Result<void>): Outcome =>
   answer.ok ? ok(undefined) : answer;
 
-type Call = (part: Part, input: object) => Promise<Outcome>;
+type Call = (part: Part, input: object, id: string) => Promise<Outcome>;
 
 /** Each operation, called on a part of the handle. */
 const CALLS: Readonly<Record<Operation, Call>> = {
   list: async (part, input) => await part.list(input),
-  get: async part => await part.get(FIXTURE_ID),
+  get: async (part, _input, id) => await part.get(id),
   create: async (part, input) => await part.create(input),
-  update: async (part, input) => await part.update(FIXTURE_ID, input),
-  void: async part => await part.void(FIXTURE_ID),
-  delete: async part => nothing(await part.delete(FIXTURE_ID)),
+  update: async (part, input, id) => await part.update(id, input),
+  void: async (part, _input, id) => await part.void(id),
+  delete: async (part, _input, id) => nothing(await part.delete(id)),
   list_deleted: async (part, input) => await part.listDeleted(input),
 };
 
@@ -61,6 +61,7 @@ export async function operate(
   return await CALLS[fixture.operation](
     partOf(books, object),
     inputOf(fixture),
+    fixture.id ?? FIXTURE_ID,
   );
 }
 
