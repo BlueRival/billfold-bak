@@ -1,6 +1,7 @@
 // Uses every operation that changes the books, and reads back what was written.
 
 import type { Operation } from '../../model/operations';
+import { tableFor } from '../../runtime/enforce';
 import type { Write } from '../../runtime/enforce';
 import { placesOf } from '../../runtime/places';
 import { canWrite, findDifferences, keep, toFields } from './record';
@@ -33,7 +34,7 @@ export function refusedIn(
   sample: Fields,
   { table, session }: Subject,
 ): readonly string[] {
-  const { createModes, fields } = table;
+  const { createModes, fields } = tableFor(table, sample);
   const mode = modeOf(sample);
   const isBoth = sample['isCustomer'] === true && sample['isVendor'] === true;
   return [
@@ -151,7 +152,7 @@ async function write(
   const last = can(subject, 'update')
     ? await update(subject, make, { written, read })
     : read;
-  session.remember(type, [last]);
+  session.rememberMade(type, last);
 }
 
 /** Tries one sample. One with a value that the connection does not list must be refused. */

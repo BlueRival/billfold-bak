@@ -163,6 +163,14 @@ const pl = await books.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-
   `update`, `void`, `delete`, `listDeleted`. `capabilities()` says beforehand what this
   connection can do, down to the field, and anything outside it returns `unsupported` (`unified-model.md` section 8).
 - `all` yields a `Result` for each record. An error is the last thing it yields.
+- Every call takes an optional last argument with a `signal` (an `AbortSignal`), for example
+  `books.invoices.get(id, { signal })`. For `update`, `void` and `delete` it is the same argument as `expectedVersion`.
+  When the signal aborts, the call stops waiting (for the limiter, a retry delay or the response) and returns
+  `aborted`. A call whose signal has already aborted returns `aborted` and sends nothing. A write that was already
+  sent may still have been made; `aborted` does not say it was not.
+- Each request times out after 30 seconds, unless the connector sets its own time for that request. A host changes the
+  30 seconds with `timeoutMs` in the `connect` arguments. A request that times out is retried under core's policy, and
+  the call returns `timeout` when the retries are used up.
 - Every call validates its input with the unified write schema before anything goes out, so plain JavaScript callers
   get the same protection as TypeScript callers. Invalid input returns `validation_failed` with paths.
 - Every value a connector returns is validated against the unified read schema before the host sees it. A failure

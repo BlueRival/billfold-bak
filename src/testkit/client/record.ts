@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { JsonValue } from '../../contract/http';
 import type { ObjectCapabilities } from '../../model/operations';
+import { tableFor } from '../../runtime/enforce';
 import type { Issue, Write } from '../../runtime/enforce';
 import { partsOf, placesOf } from '../../runtime/places';
 import type { Place } from '../../runtime/places';
@@ -50,7 +51,10 @@ export function change(
 }
 
 /** What a table says can be written of one type of record. */
-export type Table = Pick<ObjectCapabilities, 'fields' | 'createModes'>;
+export type Table = Pick<
+  ObjectCapabilities,
+  'fields' | 'cases' | 'createModes'
+>;
 
 export function canWrite(table: Table, field: string, write: Write): boolean {
   const can = table.fields[field]?.[write] ?? 'unsupported';
@@ -64,7 +68,8 @@ function fit({ value, field }: Place, { fields }: Table): JsonValue {
 }
 
 /** Leaves out of a record what cannot be written, and shortens texts that are too long. */
-export function keep(record: Fields, table: Table, write: Write): Fields {
+export function keep(record: Fields, all: Table, write: Write): Fields {
+  const table = tableFor(all, record);
   return change(record, place => {
     const { value, field } = place;
     if (field === 'post') {
@@ -102,8 +107,9 @@ const show = (value: JsonValue | undefined): string =>
 export function findDifferences(
   written: Fields,
   read: Fields,
-  { fields }: Table,
+  table: Table,
 ): readonly Issue[] {
+  const { fields } = tableFor(table, written);
   const found = new Map(placesOf(read).map(({ path, value }) => [path, value]));
   return placesOf(written)
     .filter(({ field }) => fields[field]?.read === true)

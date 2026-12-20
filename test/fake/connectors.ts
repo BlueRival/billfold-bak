@@ -279,9 +279,15 @@ function seed(books: FakeBooks): FakeSystem['ids'] {
     name: 'Department',
     kind: 'department',
   }).id;
+  const income = account('Sales', 'income');
+  add('item', {
+    name: 'Service',
+    type: 'service',
+    sales: { unitPrice: '10', accountId: income },
+  });
   return {
     bank: account('Checking', 'bank'),
-    income: account('Sales', 'income'),
+    income,
     expense: account('Office', 'expense'),
     receivable: account('Receivable', 'accounts_receivable'),
     payable: account('Payable', 'accounts_payable'),
@@ -362,9 +368,17 @@ export function fullBooks(): FakeSystem {
   });
 }
 
+const WRITE = { read: true, create: 'optional', update: 'optional' } as const;
+const NO_WRITE = {
+  ...WRITE,
+  create: 'unsupported',
+  update: 'unsupported',
+} as const;
+
 const SMALL: Operations = {
   account: READS,
   contact: [...READS, 'create', 'update'],
+  item: READS,
   invoice: [...READS, 'create', 'void'],
 };
 
@@ -377,14 +391,32 @@ export function smallBooks(): FakeSystem {
     contact: {
       ...none,
       without: ['version', 'accountNumber'],
-      fields: { name: { maxLength: 24 } },
+      fields: {
+        name: { maxLength: 24 },
+        isCustomer: { update: 'unsupported' },
+        isVendor: { update: 'unsupported' },
+      },
+      cases: [
+        { when: { isCustomer: true }, fields: { website: NO_WRITE } },
+        {
+          when: { isVendor: true },
+          fields: { 'addresses.kind': { ...WRITE, values: ['billing'] } },
+        },
+      ],
     },
     invoice: {
       ...none,
       createModes: ['posted'],
-      without: ['version', 'lines.tracking', 'lines.taxRateId', 'lines.itemId'],
+      // A line names what it is for by its item only.
+      without: [
+        'version',
+        'lines.tracking',
+        'lines.taxRateId',
+        'lines.accountId',
+      ],
       fields: {
         dueDate: { create: 'required' },
+        'lines.itemId': { create: 'required' },
         taxMode: { values: ['exclusive', 'none'] },
       },
     },

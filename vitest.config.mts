@@ -1,14 +1,30 @@
-import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const source = (file: string): string =>
+  fileURLToPath(new URL(`src/${file}`, import.meta.url));
+
+// A connector imports core by its package names. In the tests they are core's own source,
+// as in tsconfig.json.
+export const resolve = {
+  alias: [
+    { find: /^billfold$/u, replacement: source('index.ts') },
+    { find: /^billfold\/connector$/u, replacement: source('connector.ts') },
+  ],
+};
 
 export default defineConfig({
+  resolve,
   test: {
     include: ['test/**/*.test.{ts,mts}'],
+    // Live tests call vendor sandboxes. They run only in `npm run test:live`.
+    exclude: [...configDefaults.exclude, 'test/live/**'],
     environment: 'node',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['src/**'],
-      // Every line and branch of src is run by a test. Keep it so.
+      include: ['src/**', 'connectors/*/src/**'],
+      // Every line and branch of core and of each connector is run by a test. Keep it so.
       thresholds: {
         lines: 100,
         branches: 100,

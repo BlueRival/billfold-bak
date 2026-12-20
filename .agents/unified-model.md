@@ -273,9 +273,9 @@ export const InvoiceCreate = z.object({ ...DocumentWriteBase, dueDate: LocalDate
 ```ts
 export const PaymentStatus = z.enum(['posted', 'void']);
 export const PaymentAllocation = z.object({
-  documentType: z.enum(['invoice', 'credit_note', 'bill', 'vendor_credit']),
+  documentType: z.enum(['invoice', 'credit_note', 'bill', 'vendor_credit', 'journal_entry']),
   documentId: RemoteId,
-  amount: MinorAmount,
+  amount: MinorAmount,                   // for journal_entry: negative when the entry is owed to the contact
 }).readonly();
 
 const PaymentBase = {
@@ -292,10 +292,14 @@ const PaymentBase = {
   allocations: z.array(PaymentAllocation).readonly(),
   unallocated: MinorAmount,
 };
-export const Payment = z.object(PaymentBase).readonly();       // from a customer; allocations to invoice or credit_note
-export const BillPayment = z.object(PaymentBase).readonly();   // to a vendor; allocations to bill or vendor_credit
+export const Payment = z.object(PaymentBase).readonly();       // from a customer; allocations to invoice, credit_note or journal_entry
+export const BillPayment = z.object(PaymentBase).readonly();   // to a vendor; allocations to bill, vendor_credit or journal_entry
 // PaymentCreate and BillPaymentCreate: no RecordMeta, status, unallocated. A refine checks allowed documentType
-// per kind and that allocations do not exceed amount.
+// per kind and that allocations do not exceed amount. Allocations to credit_note and vendor_credit count as negative:
+// a credit used for a document pays part of it, so a payment of 0 may use a credit of 100 for an invoice of 100.
+// A journal entry that moved the contact's receivable or payable can be paid too. Its amount is positive when the
+// entry is owed by the contact, like an invoice or a bill, and negative when it is owed to the contact, like a
+// credit; it counts with its own sign.
 ```
 
 ## 7. Journals and ledger lines
@@ -390,9 +394,16 @@ export const FieldCapability = z.object({
   values: z.array(z.string()).readonly().optional(),         // enum fields, when only some values can be written
 }).readonly();
 
+// Narrower entries for the records that have every value in `when`, for example the contacts that are vendors.
+export const FieldCase = z.object({
+  when: z.record(z.string(), z.union([z.string(), z.boolean()])),   // top-level field -> value
+  fields: z.record(z.string(), FieldCapability),             // replace the object's entries of the same path
+}).readonly();
+
 export const ObjectCapabilities = z.object({
   operations: z.array(Operation).readonly(),
   fields: z.record(z.string(), FieldCapability),
+  cases: z.array(FieldCase).readonly().optional(),           // none: every record has the same fields
   createModes: z.array(z.enum(['draft', 'posted'])).readonly(),   // empty for objects that have no `post`
   modifiedSince: z.enum(['reliable', 'best_effort', 'none']),
   deletedWithinDays: z.number().int().positive().optional(), // how far back list_deleted reaches, when limited
@@ -421,6 +432,16 @@ What a host can rely on:
 - Everything a host may need to know beforehand is a value in `Capabilities`. There are no free-text notes, and no
   behavior that a host can only learn from a connector's documentation. A difference between systems that
   `Capabilities` cannot express is a gap in this file, to be settled here first.
+- Where what a record can hold depends on another of its values, `cases` says so. A record matches a case when each
+  field in `when` has that value; the entries in the case's `fields` then replace the object's entries for that record,
+  in the order of the cases. A case only narrows: it never allows what the object's entry refuses. Example: a system
+  where a vendor keeps a billing address only, and only a vendor has an account number, lists both kinds of address and
+  the account number for the object, with the cases `{ when: { isVendor: true }, fields: { 'addresses.kind': ... values
+  ['billing'] } }` and `{ when: { isCustomer: true }, fields: { accountNumber: ... unsupported } }`.
+- Core applies the cases a record matches before it checks a create, and before it checks an update whose changes have
+  every field of `when`. An update that does not name them is checked against a case by the connector, which knows the
+  record; it refuses with `unsupported` and the same paths core would give. A host that holds the record can match the
+  cases itself beforehand.
 - Core enforces the table before anything is sent. A call, field, value, create mode or currency outside it returns
   `unsupported`, with the path of each one in `issues`. Nothing the host sent is dropped or changed silently.
 - A call inside the table never returns `unsupported`. It can still fail for what only the accounting system knows at

@@ -217,6 +217,15 @@ describe('when the HTTP client tries again', () => {
     ]);
   });
 
+  it.each([
+    ['the host sets', {}, [0, 1250]],
+    ['the request sets in place of that', { timeoutMs: 2000 }, [0, 2250]],
+  ])('waits as long as %s', async (_who, own, waited) => {
+    const { send, times } = setup(['silence', {}], { timeoutMs: 1000 });
+    expect(await send({ ...READ, ...own })).toMatchObject({ ok: true });
+    expect(times).toEqual(waited);
+  });
+
   it('counts the wait for the limiter in the timeout', async () => {
     const clock = new FakeClock();
     const limiter = createMemoryLimiter(clock);

@@ -4,7 +4,7 @@ import type { Capabilities } from '../model/operations';
 import type { CurrencyCode } from '../model/primitives';
 import { ok } from '../model/result';
 import type { Result } from '../model/result';
-import type { Caller } from './call';
+import type { CallOptions, Caller } from './call';
 import { createLedger, createRecords } from './records';
 import type { LedgerLines, ReadHome, Records } from './records';
 import { validateAnswer } from './validate';
@@ -26,7 +26,7 @@ export interface Connection {
   readonly journalEntries: Records<'journal_entry'>;
   readonly ledgerLines: LedgerLines;
   readonly company: {
-    readonly get: () => Promise<Result<CompanyInfo>>;
+    readonly get: (options?: CallOptions) => Promise<Result<CompanyInfo>>;
   };
   /** Says what this connection can do, down to the field. The rest gives `unsupported`. */
   readonly capabilities: () => Capabilities;
@@ -34,10 +34,14 @@ export interface Connection {
 
 const GET_COMPANY = 'company.get';
 
-async function getCompany(caller: Caller): Promise<Result<CompanyInfo>> {
+async function getCompany(
+  caller: Caller,
+  { signal }: CallOptions,
+): Promise<Result<CompanyInfo>> {
   const { logger } = caller.services;
   return await caller.run({
     operation: GET_COMPANY,
+    signal,
     plan: () =>
       ok({
         work: async ({ adapter, ctx }) => {
@@ -54,11 +58,11 @@ async function getCompany(caller: Caller): Promise<Result<CompanyInfo>> {
 /** Reads the home currency when it is first needed. It never changes after that. */
 function homeReader(caller: Caller): ReadHome {
   let home: CurrencyCode | undefined;
-  return async () => {
+  return async options => {
     if (home !== undefined) {
       return ok(home);
     }
-    const company = await getCompany(caller);
+    const company = await getCompany(caller, options);
     if (!company.ok) {
       return company;
     }
@@ -86,7 +90,7 @@ export function createConnection(caller: Caller): Connection {
     billPayments: records('bill_payment'),
     journalEntries: records('journal_entry'),
     ledgerLines: createLedger(caller),
-    company: { get: async () => await getCompany(caller) },
+    company: { get: async (options = {}) => await getCompany(caller, options) },
     capabilities: () => caller.capabilities,
   };
 }

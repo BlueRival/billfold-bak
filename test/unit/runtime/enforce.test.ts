@@ -26,7 +26,7 @@ const able = (
 });
 
 const paths = (
-  input: JsonValue,
+  input: Readonly<Record<string, JsonValue>>,
   fields: Readonly<Record<string, FieldCapability>>,
   write: 'create' | 'update' = 'create',
 ): readonly string[] =>
@@ -104,5 +104,50 @@ describe('a record to write', () => {
   it('is put in the books or kept as a draft only as the table says', () => {
     expect(paths({ post: true }, {})).toEqual([]);
     expect(paths({ post: false }, {})).toEqual(['post']);
+  });
+});
+
+describe('the cases of a table', () => {
+  const FIELDS = {
+    isVendor: field(),
+    accountNumber: field(),
+    addresses: field(),
+    'addresses.kind': field({ values: ['billing', 'shipping'] }),
+  };
+  const CASES = [
+    { when: { isVendor: false }, fields: { accountNumber: NO_WRITE } },
+    {
+      when: { isVendor: true },
+      fields: { 'addresses.kind': field({ values: ['billing'] }) },
+    },
+  ];
+  const casePaths = (
+    input: Readonly<Record<string, JsonValue>>,
+    write: 'create' | 'update',
+  ) =>
+    findUnsupported(input, { ...able(FIELDS), cases: CASES }, write).map(
+      issue => issue.path,
+    );
+  const SHIPPING = [{ kind: 'shipping' }];
+
+  it('narrow the fields of each record that has the values they name', () => {
+    expect(
+      [
+        { isVendor: false, accountNumber: '7', addresses: SHIPPING },
+        { isVendor: true, accountNumber: '7', addresses: SHIPPING },
+      ].map(input => casePaths(input, 'create')),
+    ).toEqual([['accountNumber'], ['addresses.0.kind']]);
+  });
+
+  it('leave a change alone that does not name the values', () => {
+    expect(casePaths({ accountNumber: '7' }, 'update')).toEqual([]);
+    expect(
+      casePaths({ isVendor: false, accountNumber: '7' }, 'update'),
+    ).toEqual(['accountNumber']);
+  });
+
+  it('are a valid part of the capabilities', () => {
+    const can = { ...able(FIELDS), cases: CASES };
+    expect(ObjectCapabilities.parse(can)).toEqual(can);
   });
 });

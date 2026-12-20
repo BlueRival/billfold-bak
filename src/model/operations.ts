@@ -108,12 +108,25 @@ export const FieldCapability = z
   .readonly();
 export type FieldCapability = z.infer<typeof FieldCapability>;
 
+/** Narrower fields for the records that have every value in `when`, for example the contacts that are vendors. */
+export const FieldCase = z
+  .strictObject({
+    /** By the name of a top-level field. */
+    when: z.record(z.string(), z.union([z.string(), z.boolean()])).readonly(),
+    /** They replace the entries of the object that have the same path. */
+    fields: z.record(z.string(), FieldCapability).readonly(),
+  })
+  .readonly();
+export type FieldCase = z.infer<typeof FieldCase>;
+
 /** What a connection can do with one type of record. */
 export const ObjectCapabilities = z
   .strictObject({
     operations: z.array(Operation).readonly(),
     /** By the path of the field, for example `memo` or `lines.discountPercent`. */
     fields: z.record(z.string(), FieldCapability).readonly(),
+    /** Left out when every record has the same fields. Applied in order. */
+    cases: z.array(FieldCase).readonly().exactOptional(),
     /** Empty for a record that has no `post`. */
     createModes: z.array(z.enum(['draft', 'posted'])).readonly(),
     modifiedSince: z.enum(['reliable', 'best_effort', 'none']),

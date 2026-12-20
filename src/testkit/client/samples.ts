@@ -9,22 +9,27 @@ import type { CurrencyCode } from '../../model/primitives';
 import { Address, TaxMode } from '../../model/shared';
 import type { Fields } from './record';
 
+/** A field of a type of record, and what is known of the record when it matters, such as its roles. */
+export interface Where {
+  readonly type: RecordType;
+  readonly field: string;
+  readonly record?: Fields;
+}
+
 /** What a sample is made from. */
 export interface Kit {
   readonly home: CurrencyCode;
   /** Gives a text that no other record has. */
   label(): string;
   /** Keeps the values that the connection can write in a field. */
-  allowed(
-    type: RecordType,
-    field: string,
-    values: readonly string[],
-  ): readonly string[];
+  allowed(where: Where, values: readonly string[]): readonly string[];
   /** The newest record of a type that fits. */
   find(
     type: RecordType,
     fits?: (record: Fields) => boolean,
   ): Fields | undefined;
+  /** The newest record of a type that this run wrote. */
+  made(type: RecordType): Fields | undefined;
 }
 
 /** Makes one sample. It makes another one each time, with a label of its own. */
@@ -46,7 +51,7 @@ const FEBRUARY = '2026-02';
 
 export const nameOf = (label: string): string => `Billfold test ${label}`;
 
-const accounts: readonly Make[] = AccountType.options.map(type => kit => {
+function accountOf(kit: Kit, type: AccountType): object {
   const label = kit.label();
   return {
     code: label,
@@ -54,10 +59,29 @@ const accounts: readonly Make[] = AccountType.options.map(type => kit => {
     description: `Description ${label}`,
     type,
     currency: kit.home,
-    parentId: kit.find('account', one => one['type'] === type)?.['id'],
     taxRateId: kit.find('tax_rate')?.['id'],
   };
-});
+}
+
+/**
+ * An account under the newest account that this run made, of the same type. Many systems let only
+ * some of their own accounts have sub-accounts, and a client cannot tell which, so the parent is
+ * always one the suite made.
+ */
+const subAccount: Make = kit => {
+  const parent = kit.made('account');
+  const type = AccountType.catch('expense').parse(parent?.['type']);
+  return { ...accountOf(kit, type), parentId: parent?.['id'] };
+};
+
+const accounts: readonly Make[] = [
+  ...AccountType.options.map(
+    (type): Make =>
+      kit =>
+        accountOf(kit, type),
+  ),
+  subAccount,
+];
 
 const ROLES = [
   { isCustomer: true, isVendor: false },
@@ -78,8 +102,7 @@ const PLACE = {
 const contacts: readonly Make[] = ROLES.map(roles => kit => {
   const label = kit.label();
   const kinds = kit.allowed(
-    'contact',
-    'addresses.kind',
+    { type: 'contact', field: 'addresses.kind', record: roles },
     Address.unwrap().shape.kind.options,
   );
   return {
@@ -185,12 +208,26 @@ interface Asked {
   readonly type: DocumentType;
 }
 
-function linesOf({ kit, label, type }: Asked, taxMode: string) {
+/**
+ * What each line is for: the first names an account and the second an item. A connection that
+ * cannot write a line's account takes an item on every line.
+ */
+function targetsOf({ kit, type }: Asked) {
   const { deal } = DOCUMENTS[type];
-  const { accountId, taxRateId, percent } = booksFor(kit, deal);
   const side = deal === 'sales' ? 'sales' : 'purchase';
-  const item = kit.find('item', one => one[side] !== undefined);
-  const discounts = kit.allowed(type, 'lines.discountPercent', ['10']);
+  const itemId = kit.find('item', one => one[side] !== undefined)?.['id'];
+  const account = { type, field: 'lines.accountId' };
+  const isWritten = kit.allowed(account, ['1']).length > 0;
+  const { accountId } = booksFor(kit, deal);
+  return { first: isWritten ? { accountId } : { itemId }, itemId };
+}
+
+function linesOf(asked: Asked, taxMode: string) {
+  const { kit, label, type } = asked;
+  const { taxRateId, percent } = booksFor(kit, DOCUMENTS[type].deal);
+  const { first, itemId } = targetsOf(asked);
+  const discount = { type, field: 'lines.discountPercent' };
+  const isDiscounted = kit.allowed(discount, ['10']).length > 0;
   const hours = 2 + (countOf(label) % 2);
   const lineOf = (value: number) => {
     const amount = amountOf(kit, value);
@@ -200,16 +237,16 @@ function linesOf({ kit, label, type }: Asked, taxMode: string) {
   };
   return [
     {
-      ...lineOf(hours * (discounts.length > 0 ? 9 : 10)),
+      ...lineOf(hours * (isDiscounted ? 9 : 10)),
       description: `Hours of ${label}`,
-      accountId,
+      ...first,
       quantity: String(hours),
       discountPercent: '10',
     },
     {
       ...lineOf(10),
       description: `Piece of ${label}`,
-      itemId: item?.['id'],
+      itemId,
       quantity: '1',
     },
   ];
@@ -240,7 +277,10 @@ const makeDocument =
   (type: DocumentType, post: boolean, mode?: string): Make =>
   kit => {
     const label = kit.label();
-    const [first = ''] = kit.allowed(type, 'taxMode', TaxMode.options);
+    const [first = ''] = kit.allowed(
+      { type, field: 'taxMode' },
+      TaxMode.options,
+    );
     const taxMode = mode ?? first;
     return {
       number: label,
