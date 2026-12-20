@@ -273,9 +273,9 @@ export const InvoiceCreate = z.object({ ...DocumentWriteBase, dueDate: LocalDate
 ```ts
 export const PaymentStatus = z.enum(['posted', 'void']);
 export const PaymentAllocation = z.object({
-  documentType: z.enum(['invoice', 'credit_note', 'bill', 'vendor_credit']),
+  documentType: z.enum(['invoice', 'credit_note', 'bill', 'vendor_credit', 'journal_entry']),
   documentId: RemoteId,
-  amount: MinorAmount,
+  amount: MinorAmount,                   // for journal_entry: negative when the entry is owed to the contact
 }).readonly();
 
 const PaymentBase = {
@@ -292,11 +292,14 @@ const PaymentBase = {
   allocations: z.array(PaymentAllocation).readonly(),
   unallocated: MinorAmount,
 };
-export const Payment = z.object(PaymentBase).readonly();       // from a customer; allocations to invoice or credit_note
-export const BillPayment = z.object(PaymentBase).readonly();   // to a vendor; allocations to bill or vendor_credit
+export const Payment = z.object(PaymentBase).readonly();       // from a customer; allocations to invoice, credit_note or journal_entry
+export const BillPayment = z.object(PaymentBase).readonly();   // to a vendor; allocations to bill, vendor_credit or journal_entry
 // PaymentCreate and BillPaymentCreate: no RecordMeta, status, unallocated. A refine checks allowed documentType
 // per kind and that allocations do not exceed amount. Allocations to credit_note and vendor_credit count as negative:
 // a credit used for a document pays part of it, so a payment of 0 may use a credit of 100 for an invoice of 100.
+// A journal entry that moved the contact's receivable or payable can be paid too. Its amount is positive when the
+// entry is owed by the contact, like an invoice or a bill, and negative when it is owed to the contact, like a
+// credit; it counts with its own sign.
 ```
 
 ## 7. Journals and ledger lines

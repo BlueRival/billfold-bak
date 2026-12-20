@@ -66,6 +66,26 @@ describe('PaymentCreate', () => {
     },
   );
 
+  it.each([
+    ['a payment', PaymentCreate, 'invoice'],
+    ['a bill payment', BillPaymentCreate, 'bill'],
+  ])(
+    'counts a journal entry in %s with its own sign',
+    (_what, schema, paid) => {
+      const credited = {
+        ...payment(to(paid, 50), to('journal_entry', -20)),
+        amount: 30,
+      };
+      const owed = payment(to('journal_entry', 1000));
+      const over = payment(to(paid, 1), to('journal_entry', 1000));
+      expect([
+        schema.safeParse(credited).success,
+        schema.safeParse(owed).success,
+        schema.safeParse(over).success,
+      ]).toEqual([true, true, false]);
+    },
+  );
+
   it('names the allocation of the wrong kind', () => {
     const input = payment(to('invoice', 1), to('bill', 1));
     expect(PaymentCreate.safeParse(input).error?.issues).toMatchObject([
