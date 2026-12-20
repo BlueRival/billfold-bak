@@ -1,0 +1,31 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "create",
+  "input": {
+    "name": "Babbage Supplies",
+    "isCustomer": false,
+    "isVendor": true,
+    "website": "https://supplies.example.test",
+    "addresses": []
+  },
+  "request": {
+    "name": "Babbage Supplies",
+    "is_customer": false,
+    "is_vendor": true,
+    "website": "https://supplies.example.test",
+    "addresses": []
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "9",
+      "status": "active",
+      "name": "Babbage Supplies",
+      "is_customer": false,
+      "is_vendor": true,
+      "website": "https://supplies.example.test",
+      "addresses": []
+    }
+  }
+}

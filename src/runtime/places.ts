@@ -12,7 +12,7 @@ export interface Place {
 export const join = (parent: string, name: string): string =>
   parent === '' ? name : `${parent}.${name}`;
 
-const isList = (value: JsonValue): value is readonly JsonValue[] =>
+export const isList = (value: JsonValue): value is readonly JsonValue[] =>
   Array.isArray(value);
 
 export const isEmptyList = (value: JsonValue | undefined): boolean =>

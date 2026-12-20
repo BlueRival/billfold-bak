@@ -7,7 +7,7 @@ import type { ObjectCapabilities } from '../model/operations';
 import { ConfigField } from '../model/options';
 import type { Options } from '../model/options';
 import { ReportKind } from '../model/reports';
-import { operationsOf } from './capabilities';
+import { isNative, operationsOf } from './capabilities';
 import type { Issue } from './enforce';
 
 type Faults = readonly Issue[];
@@ -19,8 +19,18 @@ const REPORT_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
   profit_and_loss: ['account', 'ledger_line'],
   balance_sheet: ['account', 'ledger_line'],
   general_ledger: ['account', 'ledger_line'],
-  aged_receivables: ['invoice'],
-  aged_payables: ['bill'],
+  aged_receivables: ['invoice', 'credit_note', 'payment', 'contact'],
+  aged_payables: ['bill', 'vendor_credit', 'bill_payment', 'contact'],
+};
+
+/** What core needs to lay out a report that the vendor computes. */
+const NATIVE_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
+  trial_balance: ['account'],
+  profit_and_loss: ['account'],
+  balance_sheet: ['account'],
+  general_ledger: ['account'],
+  aged_receivables: ['contact'],
+  aged_payables: ['contact'],
 };
 
 const within = (parent: string, faults: Faults): Faults =>
@@ -69,6 +79,49 @@ function checkFields(type: ObjectType, fields: Entry['fields']): Faults {
   ];
 }
 
+const parentOf = (field: string): string =>
+  field.slice(0, Math.max(field.lastIndexOf('.'), 0));
+
+/** The paths of a field's list of others that are not fields beside it. */
+function checkOthers(
+  all: readonly string[],
+  name: string,
+  [kind, others]: readonly [string, readonly string[]],
+): readonly string[] {
+  return others.flatMap((other, index) =>
+    all.includes(other) && parentOf(other) === parentOf(name)
+      ? []
+      : [`${name}.${kind}.${String(index)}`],
+  );
+}
+
+/** Each field that another goes with, and that is not a field beside it. */
+function checkPairs(type: ObjectType, fields: Entry['fields']): Faults {
+  const all = listFields(type);
+  return Object.entries(fields)
+    .flatMap(([name, { excludes = [], needs = [] }]) => [
+      ...checkOthers(all, name, ['excludes', excludes]),
+      ...checkOthers(all, name, ['needs', needs]),
+    ])
+    .map(path => ({ path, message: 'It is not a field beside this one.' }));
+}
+
+/** The fields a case names that the record does not have. */
+function checkCases(type: ObjectType, cases: Entry['cases']): Faults {
+  const all = listFields(type);
+  return (cases ?? []).flatMap(({ when, fields }, index) =>
+    [
+      ...Object.keys(when).map(name => `when.${name}`),
+      ...Object.keys(fields).map(name => `fields.${name}`),
+    ]
+      .filter(path => !all.includes(path.slice(path.indexOf('.') + 1)))
+      .map(path => ({
+        path: `cases.${String(index)}.${path}`,
+        message: 'The record has no such field.',
+      })),
+  );
+}
+
 function checkObject(adapter: Adapter, type: ObjectType): Faults {
   const entry = adapter.capabilities.objects[type];
   const operations = operationsOf(adapter, type);
@@ -84,6 +137,8 @@ function checkObject(adapter: Adapter, type: ObjectType): Faults {
     entry.optimisticConcurrency && !operations.includes('update');
   return [
     ...within('fields', checkFields(type, entry.fields)),
+    ...within('fields', checkPairs(type, entry.fields)),
+    ...checkCases(type, entry.cases),
     ...(isUnused
       ? [{ path: 'optimisticConcurrency', message: 'There is no update.' }]
       : []),
@@ -91,23 +146,52 @@ function checkObject(adapter: Adapter, type: ObjectType): Faults {
 }
 
 function checkReport(adapter: Adapter, kind: ReportKind): Faults {
-  if (adapter.capabilities.reports[kind] === undefined) {
+  const listed = adapter.capabilities.reports[kind];
+  if (listed === undefined) {
     return [];
   }
-  return REPORT_NEEDS[kind]
-    .filter(type => !operationsOf(adapter, type).includes('list'))
-    .map(type => ({ path: '', message: `It needs a list of "${type}".` }));
+  const native = isNative(adapter, kind);
+  const needs = native ? NATIVE_NEEDS[kind] : REPORT_NEEDS[kind];
+  const computedOnly = listed.basis.flatMap((basis, index) =>
+    native || basis === 'accrual'
+      ? []
+      : [
+          {
+            path: `basis.${String(index)}`,
+            message: `Core computes only "accrual". "${basis}" needs a handler in "reports".`,
+          },
+        ],
+  );
+  return [
+    ...needs
+      .filter(type => !operationsOf(adapter, type).includes('list'))
+      .map(type => ({ path: '', message: `It needs a list of "${type}".` })),
+    ...computedOnly,
+  ];
+}
+
+/** Finds each handler for a report that the adapter does not list. */
+function checkHandlers(adapter: Adapter): Faults {
+  return Object.keys(adapter.reports ?? {})
+    .filter(kind => !(kind in adapter.capabilities.reports))
+    .map(kind => ({
+      path: `reports.${kind}`,
+      message: 'There is a handler for a report that is not listed.',
+    }));
 }
 
 function checkAdapter(adapter: Adapter): Faults {
-  return within('capabilities', [
-    ...ObjectType.options.flatMap(type =>
-      within(`objects.${type}`, checkObject(adapter, type)),
-    ),
-    ...ReportKind.options.flatMap(kind =>
-      within(`reports.${kind}`, checkReport(adapter, kind)),
-    ),
-  ]);
+  return [
+    ...within('capabilities', [
+      ...ObjectType.options.flatMap(type =>
+        within(`objects.${type}`, checkObject(adapter, type)),
+      ),
+      ...ReportKind.options.flatMap(kind =>
+        within(`reports.${kind}`, checkReport(adapter, kind)),
+      ),
+    ]),
+    ...checkHandlers(adapter),
+  ];
 }
 
 function checkAdapters(connector: Connector, options: Options): Faults {

@@ -1,0 +1,46 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "update",
+  "input": {
+    "status": "archived"
+  },
+  "request": {
+    "status": "archived"
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "7",
+      "version": "4",
+      "created_at": "2026-01-05T10:00:00Z",
+      "updated_at": "2026-01-06T10:00:00Z",
+      "status": "archived",
+      "name": "Ada",
+      "is_customer": true,
+      "is_vendor": false,
+      "company_name": "Ada and Sons",
+      "first_name": "Ada",
+      "last_name": "Lovelace",
+      "email": "ada@example.test",
+      "phone": "555-0100",
+      "website": "https://example.test",
+      "tax_number": "TX-1",
+      "currency": "USD",
+      "account_number": "C-7",
+      "addresses": [
+        {
+          "kind": "billing",
+          "line1": "1 Main Street",
+          "line2": "Unit 2",
+          "line3": "Back door",
+          "city": "Springfield",
+          "region": "North",
+          "postal_code": "12345",
+          "country": "United States",
+          "country_code": "US"
+        }
+      ]
+    }
+  }
+}

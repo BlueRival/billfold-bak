@@ -36,12 +36,13 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 
 ## M4. Computed reports
 
-- Do: the report functions in `architecture.md` section 6 and the choice between native and computed in core.
+- Do: the computed report functions in `architecture.md` section 6. Every report is computed until M5.
 - Done when: the required computed report cases pass.
 
 ## M5. QuickBooks Online connector
 
-- Do: everything in `connectors.md` section 1.
+- Do: everything in `connectors.md` section 1, and the native report contract (`ReportHandlers`, `NativeReportOf`) with
+  core's choice between native and computed (`architecture.md` section 6), designed against the QuickBooks report API.
 - Done when: the contract suite passes with doc-sample fixtures; the client suite passes against the sandbox and from its
   recording; live tests against a sandbox company pass for every
   declared operation; the computed reports match native ones on the sandbox data (difference of zero); unsettled items

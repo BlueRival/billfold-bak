@@ -3,6 +3,8 @@ import type { ObjectHandler } from '../contract/handlers';
 import { ObjectType, Operation } from '../model/operations';
 import type { Capabilities, ObjectCapabilities } from '../model/operations';
 import type { Access } from '../model/options';
+import { ReportKind } from '../model/reports';
+import { NativeReportKind } from '../contract/native-reports';
 
 type Handler = ObjectHandler<never, never, never>;
 
@@ -52,7 +54,26 @@ function withOperations(
   );
 }
 
-/** Everything that an adapter can do. Its operations follow from its handlers. */
+/** Whether the adapter reads the report from its vendor. */
+export function isNative(adapter: Adapter, kind: ReportKind): boolean {
+  const native = NativeReportKind.safeParse(kind);
+  return native.success && adapter.reports?.[native.data] !== undefined;
+}
+
+/** The reports that core computes for today only. */
+const TODAY_ONLY: readonly ReportKind[] = ['aged_receivables', 'aged_payables'];
+
+/** The reports, each made for any day unless core computes it for today only. */
+const withDays = (adapter: Adapter): Capabilities['reports'] =>
+  Object.fromEntries(
+    ReportKind.options.flatMap(kind => {
+      const entry = adapter.capabilities.reports[kind];
+      const anyDay = !TODAY_ONLY.includes(kind) || isNative(adapter, kind);
+      return entry === undefined ? [] : [[kind, { ...entry, anyDay }]];
+    }),
+  );
+
+/** Everything that an adapter can do. Its operations and days follow from its handlers. */
 export function capabilitiesOf(adapter: Adapter): Capabilities {
   const { capabilities } = adapter;
   return {
@@ -60,6 +81,7 @@ export function capabilitiesOf(adapter: Adapter): Capabilities {
     objects: withOperations(capabilities.objects, type =>
       operationsOf(adapter, type),
     ),
+    reports: withDays(adapter),
   };
 }
 

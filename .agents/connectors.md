@@ -24,15 +24,155 @@ Default limits below are starting values in each adapter. The `limits` argument 
   `vendor:<id>`.
 - Objects: Account, Customer, Vendor, Item, TaxCode/TaxRate (read), Class, Department (tracking, read), Invoice,
   CreditMemo, Payment, Bill, VendorCredit, BillPayment, JournalEntry.
+- Kinds with no unified equivalent, left out of lists and `not_found` on `get` (decided on #7): Non-Posting accounts
+  (any AccountType the account map does not name), and items of the types Category, Group, Bundle, Other Charge,
+  Discount and any other type than Inventory, NonInventory and Service.
 - Sync: queries filter on `MetaData.LastUpdatedTime` (`reliable`). Deletes from Change Data Capture, which reaches
   back 30 days: `deletedWithinDays: 30`.
+- Settled 2026-12-20 by sandbox calls: an Account's shown `LastUpdatedTime` can be up to a second later than the time
+  the filter compares. `>=` with the shown time leaves the account out; `=` and `>=` half a second earlier find it.
+  Customer, Vendor, Item, Invoice, Bill, JournalEntry and Payment are found by `>=` with their shown time. Every list
+  asks from one second before `modifiedSince` and drops the records shown as changed before it.
+- Payments used for journal entries (decided on #7): a Payment or BillPayment line can link a JournalEntry. Settled by
+  sandbox calls on 2026-12-20: the line's Amount is positive whichever way the entry moved the balance (a payment of 30
+  for an entry charging the customer 50 and one crediting 20 left nothing unapplied). So the connector reads the linked
+  entries (`select * from JournalEntry where Id in (...)`) and their accounts, and signs each allocation by the net of
+  the entry's lines for that contact on Accounts Receivable (debit adds) or Accounts Payable (credit adds). An entry
+  that cannot be read, or whose net for the contact is zero, makes the record `response_invalid`.
+- Unsettled: how many values an `IN` list may hold; the query page states no limit. The connector asks for 100 ids at
+  a time.
+- Tax rates: a unified tax rate is a TaxCode, because lines and items name a TaxCode. Its `ratePercent` is the exact
+  decimal sum of the `RateValue` of each TaxRate the code names. The code that is not taxable (NON) is 0 percent.
+  `appliesTo` says which of the sales and purchase rate lists have rates. A code is left out when it has no rates
+  (TAX and the other pseudo codes), when its sales and purchase rates differ, when it names a rate that has no value,
+  or when a rate is charged other than on the amount: the TaxCode page and the XSD do not say how `TaxOnTax` and
+  `TaxOnAmountPlusTax` compound. `modifiedSince` is `none`, because a change to a TaxRate does not change the code.
+- Settled by sandbox calls on 2026-12-20: only `select * from TaxCode` with no filter answers with the pseudo codes
+  TAX, NON and CustomSalesTax; any `WHERE` leaves them out. The TaxCode query ignores `MAXRESULTS`, so a list is one
+  page. `where Active = false` answers with the inactive codes. `GET taxcode/NON` and `taxcode/TAX` answer fault
+  2030, so a read of one code reads the list. An `IN` list naming NON or TAX answers fault 2090. Every rate list is
+  an object `{TaxRateDetail: [...]}`.
+- Unsettled: whether the plain TaxCode query ever answers with inactive codes (the connector filters them by
+  `Active` either way), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (settled only by a company with such a
+  code; until then those codes are left out).
+- Tax rates of lines and items: a line's `TaxCodeRef` is its `taxRateId`. On a US line it is TAX or NON, and TAX
+  stands for the document's `TxnTaxDetail.TxnTaxCodeRef` (the XSD: the US model has "a single tax code for the entire
+  transaction"); a TAX line of a document without one has no tax rate. An item's `SalesTaxCodeRef` and
+  `PurchaseTaxCodeRef` are its side's `taxRateId`, apart from TAX. A US item names neither; one that is not `Taxable`
+  has the sales tax rate NON. Journal lines carry `TaxCodeRef` only outside the US and Canada (the XSD). An account's
+  `TaxCodeRef` is QuickBooks Desktop only (Product: QBW), so `taxRateId` is not read for accounts.
+- Settled by sandbox calls on 2026-12-20 (a US company): lines name only TAX or NON; invoices and estimates carry
+  `TxnTaxCodeRef` on most TAX documents; bills, expenses and vendor credits are all NON; journal lines, items and
+  accounts carry no tax code. Of the sales lines of items that are not `Taxable`, 31 were NON and 7 TAX, so `Taxable`
+  is the item's default, not a rule for its lines.
+- Unsettled until a company outside the US is available: the codes items, lines and journal lines name there.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
-- Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
-  computed cross-check.
+- Reports: native trial balance, profit and loss and balance sheet, on the accrual and cash basis, and native aged
+  receivables and payables for any day (AgedReceivables and AgedPayables with `report_date` and
+  `aging_method=Report_Date`). The general ledger is computed. Ledger lines come from the General Ledger report (or
+  TransactionList detail), which also serves the live cross-check of native against computed.
+- The QuickBooks trial balance and balance sheet fold the net income of every earlier fiscal year into the retained
+  earnings account. Both handlers read that income with a profit and loss from 1900-01-01 to the day before the
+  fiscal year starts. The balance sheet handler splits it out as `retainedEarnings`, so it and the account's own
+  balance come apart as the unified model has them. The trial balance handler moves it back to the income and
+  expense accounts, so the trial balance covers every ledger line up to `asOf` with no close, as
+  `architecture.md` section 6 has it, and an account that comes to zero is left out.
+  The retained earnings account is the one with sub type `RetainedEarnings`; a company with none, or with more than
+  one, gives `response_invalid`. A statement group the handler does not know that holds an account also gives
+  `response_invalid`, so an amount is never dropped or placed with the wrong sign.
 - Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
   changes anything the connector reads or writes.
-- Unsettled: the error code returned for a stale `SyncToken` (believed 5010); exact concurrency limit.
+- Settled by sandbox calls on 2026-12-20: a stale `SyncToken` answers 400 with Fault code 5010 (`conflict`); a missing
+  object answers 400 with code 610 (`not_found`); `CompanyInfo.Country` is a two-letter code and `DefaultTimeZone` an
+  IANA name. A 429 can carry a second, lower-case body form (`fault.error[].code` 3001).
+- Deleted transactions: one cdc request per entity. An answer that may have been cut at the documented 1000 cap
+  (totalCount above what it holds, or no totalCount and 1000 records) is refused with `response_invalid`, never passed
+  on as complete.
+- Unsettled: the exact concurrency limit (the sandbox answered about 6 parallel calls and refused the rest with 429;
+  the developer page gives 10); what a 403 under load means (seen once, body not captured).
+- Ledger lines: from the General Ledger report, accrual basis. Reports have no paging and an answer holds at most
+  400,000 cells (Developer FAQ), so a page asks for the whole range left and halves the window while the answer is
+  cut: it carries the notice of a cut, or holds 200,000 cells or more, since the FAQ does not say how cells are
+  counted. A day still cut gives `response_invalid`. The cursor holds the next day and twice the window that fit. A line is in the home currency
+  (`amount` equals `homeAmount`) and `tracking` is empty: `tracking` is listed as not readable. The report has no
+  posting id, so a line's id is built from transaction type, transaction id, account, side and amount, with a count
+  for equal postings. The source type is read from the display text of the transaction type; any other text is
+  `other`. Unsettled: foreign currency amounts in a multicurrency company; the tracking columns in a company with
+  classes or locations; whether the transaction type text is translated.
+- Account writes (sandbox calls, 2026-12-20): every write sends a new `requestid`, so a retry returns the first answer
+  and never writes twice; writes are `retrySafe`. Create sends Name and AccountType; `current_asset` is sent with the
+  sub type `OtherCurrentAssets` and `inventory` with `Inventory`, so the account reads back as the type written.
+  `fixed_asset` is sent with `OtherFixedAssets` and `equity` with `OwnersEquity` (sandbox, 2026-12-19): without a
+  sub type, QuickBooks refuses a Fixed Asset (6000, "unable to parse") and gives an Equity account a sub type that a
+  company may have only once (6000). The other types take Intuit's default, which the sandbox accepted for each.
+  Update is a sparse update at the expected version, or at the SyncToken read just before it. `type` is written on
+  create only: a sparse update that sends a type alone is answered 200 and ignored, and a type changes only with a
+  sub type to match. `currency` is not writable (CurrencyRef is read only; on create it is ignored without an error).
+  Fault 6240 (duplicate name) is `rejected`/`duplicate_name`; 6000 (business rule, for example a duplicate AcctNum or a
+  parent of another type), 2180 (a colon in the name) and 2050 (text too long) are `rejected`/`other`.
+- Unsettled for account writes: a sub-account whose type differs from its parent's is refused (6000), so a host must
+  give the parent's type; fault 2010 ("invalid or unsupported
+  property") came back for a missing parent and for deactivating one sub-account, and stays `internal`.
+- Fault fields (#7 item 5): a refusal names its field in `element`, by the QuickBooks name (seen in the sandbox: Name,
+  AcctNum, ParentRef.value, DisplayName, PrimaryEmailAddr). Each writable entity has a table from that name to the
+  unified path, built from the same list that writes the body, and the error's `issues` carry that path. An element
+  the table does not hold, or an empty one, gives no path. Address fields have no entry, because the element does not
+  say which address of the list it was.
+- Contact writes (sandbox calls, 2026-12-20): create posts a Customer when `isCustomer` is true, else a Vendor. name,
+  companyName, firstName, lastName, email, phone and website are written on create and update (DisplayName, CompanyName,
+  GivenName, FamilyName, PrimaryEmailAddr.Address, PrimaryPhone.FreeFormNumber, WebAddr.URI). Addresses are written on
+  create only: a billing address as BillAddr, a shipping address as ShipAddr. A vendor has no ShipAddr and one sent is
+  dropped without an error, so the connector refuses a vendor's shipping address, and a second address of one kind,
+  with `unsupported` on `addresses.<n>.kind`. Update is a sparse update. Faults: 6240 (a name another customer, vendor
+  or employee has) is `rejected`/`duplicate_name`; 2040 (a colon in the name) and 2210 (an email address without @ and
+  a dot) are `rejected`/`other`. A stale SyncToken on a vendor answers 400 with an empty code and a message that starts
+  with `StaleObjectError`; it is `conflict`.
+- Unsettled for contact writes: changing addresses on update (an address sent replaces the whole address, and an
+  address cannot be removed: `ShipAddr: null` is ignored and `{}` leaves the old Id and Line1); whether the vendor's
+  AcctNum and TaxIdentifier become `accountNumber` and `taxNumber`; whether to send CurrencyRef on create in a
+  multicurrency company (it cannot change after it is set).
+
+- Sandbox findings of 2026-12-19 (#7, #43, #45):
+  - Change Data Capture leaves out a change made in the second `changedSince` names, so the connector sends it one
+    second early.
+  - A transaction delete does not check the SyncToken. The connector reads the record first, which also answers
+    `not_found` (fault 610) before anything is sent. Transactions therefore have no optimistic concurrency on delete.
+  - Without multicurrency, a transaction sent in another currency or at another rate is saved in the home currency
+    with no rate and no error, and a rate of 1 reads back as nothing. Inspection lists the home currency only and
+    `exchangeRate` as not writable.
+  - A company over its plan's account limit answers fault -11283 on an account create.
+  - `AccountingInfoPrefs` (class and location tracking) is sent only by companies on the Plus plan.
+    Unsettled: what a company with only one of the two tracking preferences on sends; the connector treats each on
+    its own.
+  - An invoice line sent without an item is saved with item 1. So a sales line requires an item, and the testkit
+    gives line 1 an item when a line account cannot be written.
+  - A document created with no tax code and zero tax reads back as tax mode `none`.
+  - DocNumber and PaymentRefNum hold 21 characters; 22 is fault 6000 on a payment and 2050 on a document. PrivateNote
+    holds 4000.
+  - Fault 6270: an inventory item on a line dated before the item starts counting. Fault 6520: an inventory item line
+    on a bill without a quantity. Fault 6430: an account of the wrong type for a payment (an expense account to
+    deposit to, or to pay a check from). All three are `rejected`/`other`.
+  - An item with a cost and no expense account is fault 6000 on a bill, so such an item has no purchase side.
+  - A payment or bill payment line for more than the document still owes is cut to the balance with no error, and the
+    rest is left unapplied. The connector reads each document's balance first and refuses `over_allocated`, counting
+    earlier lines for the same document. A document that is not there (fault 610 on the read) is `rejected`
+    (`other`) at `allocations.N.documentId` (#115, the rule in `unified-model.md` section 9).
+  - A bill payment with no lines is fault 2020; the connector refuses it before sending.
+  - A bill payment of PayType Check accepts a credit card account and stores it. The connector chooses PayType from
+    the account's type: a credit card account pays by credit card, any other account by check.
+  - Payments and bill payments are created posted. A line pays an invoice or a bill; credits, vendor credits and
+    journal entries as allocations are not written yet (#19).
+
+- Records a document write names, decided 2026-12-20 (#117):
+  - Sandbox calls: an invoice or bill that names a customer, vendor, item or account that is not there is fault 2500
+    ("Invalid Reference Id") and nothing is made. The fault names the field only for the item of a sales line; for
+    the others its element is the record type ("Names element", "Accounts element", "Items element").
+  - So before a document create, the adapter reads the contact and each distinct item and account the input names,
+    once each, in field order. One not there (fault 610 on the read) is `rejected` (`other`) at its field
+    (`contactId`, `lines.N.itemId`, `lines.N.accountId`) and nothing is sent. Any other failure of a read is
+    answered as it is. Tax and tracking are not written, so they are not read.
+  - Fault 2500 on any other write is `rejected` (`other`), not `internal`.
 
 ## 2. Xero (`xero`)
 
@@ -48,13 +188,228 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Sync: `If-Modified-Since` header (`reliable` for the documented objects). Deleted and voided documents appear as
   statuses, so `listDeleted` for documents filters `DELETED` status by modified date; voided ones are updates.
 - Concurrency: none: `optimisticConcurrency: false`.
-- Reports: native trial balance, profit and loss, balance sheet, aged receivables and payables (aged reports are per
-  contact in the API; the connector loops contacts with open balances, or core computes aging: decide by measured call
-  count in the milestone and record it here). Ledger lines from the Journals endpoint, which needs an Advanced plan
+- Reports: native trial balance, profit and loss and balance sheet. Aged receivables and payables are computed by
+  core, decided 2026-12-20 (#93): `AgedReceivablesByContact` and `AgedPayablesByContact` require `contactID`, so a
+  native report is one call per contact, and for a past day every contact, since which contacts had a balance then is
+  not known; 600 contacts would take 10 minutes at 60 calls per minute. Core computes aging from the invoices, credit
+  notes, payments and contacts (bills, vendor credits, bill payments), which take a few paged calls. Only the accrual
+  basis is offered for them. The sign-in no longer asks for `accounting.reports.aged.read` or
+  `accounting.reports.balancesheet.read`, since nothing reads those reports. Ledger lines from the Journals endpoint, which needs an Advanced plan
   partner tier: without it, inspection leaves `ledger_line` and the computed reports out of the capabilities.
 - Limits: 60 per minute per tenant, 5 concurrent per tenant, 5,000 per day per tenant (declared), app-wide minute
   limit (declared).
-- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values.
+- Reads, settled against the demo company on 2026-12-20:
+  - `If-Modified-Since` is inclusive and counts whole seconds. The connector sends the floored second of
+    `modifiedSince` and drops older records itself. Accounts, Contacts and Items take it; TaxRates and
+    TrackingCategories do not, so they declare `modifiedSince: none`.
+  - Only Contacts pages (`page`, `pageSize`, `pagination.pageCount`). Accounts, Items, TaxRates and TrackingCategories
+    answer every record in one call.
+  - TaxRates answers booleans and numbers, not the strings of the docs example. A tax rate's id is its `TaxType`.
+  - `GET Contacts/{x}` and `Items/{x}` also resolve a contact number or an item code, so an id that is not a UUID
+    answers `not_found` without a call.
+  - Items name their accounts by code; the connector reads Accounts first to turn codes into ids. The purchase account
+    of a tracked item is its `COGSAccountCode`.
+  - An option of an archived tracking category is archived.
+  - The token answer carries `scope`; inspection leaves out the record types whose scope was not granted.
+- Documents (invoice, bill, credit note, vendor credit), decided 2026-12-20:
+  - Each kind is read from its endpoint (`Invoices` or `CreditNotes`) with `where=Type=="<type>"` and `unitdp=4`. The
+    Xero OpenAPI spec (`xero_accounting.yaml`) lists `unitdp` on all four document reads; the demo company accepts it on
+    `CreditNotes` but holds only two-place amounts, so its effect there is unproven.
+  - A read by id of a document of another kind answers `not_found`.
+  - Statuses: `DRAFT` draft, `SUBMITTED` awaiting_approval, `AUTHORISED` open, `PAID` closed, `VOIDED` void. A `DELETED`
+    document is left out of reads.
+  - `exchangeRate` is `1 / CurrencyRate`, because Xero gives units of the document's currency per unit of the base
+    currency. Amounts become minor units; an amount with more places than its currency has refuses the record.
+  - Lists name a line's tracking option by its name only. When a line has no option id, one read of
+    `TrackingCategories` with `includeArchived=true` gives the id, matched within the category ignoring case. A name
+    that matches no option, or two, refuses the record (`response_invalid`).
+  - Scopes: the document types need `accounting.invoices` and `accounting.settings`, because that tracking read needs
+    `accounting.settings`. Without it they are left out of the capabilities, so no read fails on a scope the
+    capabilities did not ask for (#83).
+  - Credit allocations marked `IsDeleted` are left out.
+  - `memo`, `createdAt` and `version` are not read; `lines.discountPercent` is read on sales only.
+- Payments (payment, bill payment), decided 2026-12-20:
+  - Each kind is read from `Payments` with `where=PaymentType=="<type>"`, one of the optimised filters on the
+    payments page: `ACCRECPAYMENT` is a payment, `ACCPAYPAYMENT` a bill payment. A read by id of another type answers
+    `not_found`.
+  - Refunds of credit notes, overpayments and prepayments (the other payment types) have no unified equivalent and
+    are left out.
+  - The payment pays the one document named in `Invoice`, in full: one allocation of `Amount`, and `unallocated` 0.
+    `contactId` and `currency` are the document's, because "Amount" is "in the currency of the Invoice".
+  - `AUTHORISED` is posted and `DELETED` void. The demo company answered 20 `DELETED` payments in a plain list, so
+    deleted payments are listed.
+  - `exchangeRate` is `1 / CurrencyRate`, as for documents. `BankAmount` is not read.
+  - `memo`, `createdAt` and `version` are not read.
+  - Writes (#113): `PUT Payments` creates a posted payment; "Payments cannot be modified, only created and
+    deleted". Void is `POST Payments/{id}` with `{"Status":"DELETED"}`, after a read so an unknown id answers
+    `not_found`. There is no update and no delete.
+  - A new payment pays one document with its whole amount: `allocations` has `maxItems: 1` and
+    `allocations.amount` `equals: 'amount'`. `accountId` is required: without it Xero answers "You must specify an
+    Account code or Account ID for the payment" (sandbox, 2026-12-20). `Reference` holds 4000 characters: 5,000 were
+    refused with "The payment reference cannot be more than 4000 characters long" (sandbox, 2026-12-20).
+  - Xero takes the contact and the currency from the document, so the create first reads the document from
+    `Invoices/{id}`. A document of the other type counts as missing. A missing document is `rejected` (`other`) at
+    `allocations.0.documentId`; another contact is `rejected` at `contactId`; another currency at `currency`; an
+    amount over `AmountDue` is `rejected` (`over_allocated`) at `allocations.0.amount`. Xero refuses an amount over
+    the outstanding amount with a validation error (sandbox, 2026-12-20), which the read turns into the unified
+    reason. Nothing is sent until these pass.
+  - Deleting a deleted payment is a validation error, `rejected` (sandbox, 2026-12-20).
+- Manual journals (journal entry), decided 2026-12-20:
+  - Read from `ManualJournals` with paging, which returns every line of each journal.
+  - `DRAFT` is draft, `POSTED` posted and `VOIDED` void. `DELETED` ("A Deleted Draft ManualJournal") is left out;
+    any other status is left out too.
+  - A manual journal names no currency, so `currency` is the organisation's `BaseCurrency`, read once for each answer
+    that holds a journal. Inferred, not proven: the ManualJournal schema has no currency field and no rate. The
+    `Journals` endpoint, which would prove it, answered 401 `AuthorizationUnsuccessful` to the demo connection.
+  - A positive `LineAmount` is a debit and a negative one a credit ("Debits are positive, credits are negative
+    value"); the demo company's lines balance that way. A line with `LineAmount` 0, such as a blank line, is left
+    out.
+  - `memo` is `Narration`; `taxRateId` is `TaxType`, as for document lines. Tracking named by option name is turned
+    into ids as for documents.
+  - Not read: `number`, `exchangeRate`, `createdAt`, `version`, line ids and line contacts, which Xero does not give.
+- Deleted records, decided 2026-12-20 (#85):
+  - Invoices, bills, credit notes, vendor credits and manual journals list their deleted records. Each asks its list
+    endpoint for `where=<type filter> AND Status=="DELETED"` (manual journals: `Status=="DELETED"`), with paging and
+    `If-Modified-Since` set to `since`. `deletedAt` is `UpdatedDateUTC`.
+  - Proven by calls to the demo company: a draft invoice, a draft vendor credit and a draft manual journal, each
+    deleted by posting `Status` `DELETED`, came back with that status and an `UpdatedDateUTC` at the time of the
+    delete; the filter with the header answered just those records; a read by id still answered 200.
+  - No `deletedWithinDays`: Xero keeps deleted records and offers no hard delete of them (vendor note). Inferred from
+    the docs, not proven over time.
+  - Payments list no deleted records: a deleted payment is read as void.
+  - Scopes: `journal_entry` needs `accounting.manualjournals` and `accounting.settings`, because every read also
+    reads the Organisation.
+- Native trial balance and profit and loss, decided 2026-12-20 (#87):
+  - Both are read from `Reports/TrialBalance` and `Reports/ProfitAndLoss`, on both bases: `paymentsOnly=true` for
+    cash. The profit and loss also sends `standardLayout=true`, so no custom layout changes its rows.
+  - An account row is a `Row` whose first cell has an attribute with `Id` `account`; its `Value` is the AccountID.
+    Rows without one (Gross Profit, Net Income, totals) are skipped. Empty cells are zero.
+  - Trial balance: the balance is YTD Debit less YTD Credit. Xero folds the net income of every earlier fiscal year
+    into retained earnings and resets income and expense at the fiscal year start, proven on the demo company
+    (retained earnings equalled the earlier year's profit). The connector undoes this as QuickBooks does: it reads
+    the profit and loss from 1970-01-01 to the day before `fiscalYearStart`, adds it back to each account and takes
+    it out of the one `SystemAccount` `RETAINEDEARNINGS` account. Any other number of such accounts is
+    `response_invalid`.
+  - Profit and loss: shown as the statement reads, so the amount of an account of class `REVENUE` is turned to a
+    credit. A period over 365 days is refused by Xero (400, ErrorNumber 10), so the connector reads it in windows of
+    at most 365 days, in order, and adds them up.
+  - Each report also reads the Organisation (home currency) and Accounts (classes, retained earnings), so each needs
+    its report scope and `accounting.settings`; the trial balance also needs `accounting.reports.profitandloss` for
+    the earlier years. `inspect` leaves out a report whose scopes were not granted.
+  - The 1970-01-01 exception to the 365-day limit is not documented. It is confirmed by the live test
+    `test/live/xero/reports.test.ts` (#89): on the demo company on 2026-12-20, the retained earnings of the
+    balance sheet, read in one call from 1970-01-01, equalled the net income of the same years read in periods of
+    365 days, and was not zero.
+  - Unsettled: transactions dated before 1970 are not in the earlier years; outside the US, the standard
+    layout groups the multi-currency system accounts into one `FXGROUPID` row that is no account, and core refuses
+    such a report as `response_invalid` (#88).
+- Native balance sheet, decided 2026-12-20 (#91):
+  - Xero's `Reports/BalanceSheet` is for the end of the month of the date given (reports page: "Returns a balance
+    sheet for the end of the month of the specified date"), so it cannot answer for any day. The balance sheet is
+    read from the same two calls as the trial balance: the trial balance of `asOf`, and the profit and loss from
+    1970-01-01 to the day before `fiscalYearStart`.
+  - Accounts of class `ASSET`, `LIABILITY` and `EQUITY` are the balances. The net income of earlier years comes out
+    of the retained earnings account into `retainedEarnings`, so what was posted to that account itself stays as its
+    balance, as QuickBooks does. `currentYearEarnings` is the credit balance of the `REVENUE` and `EXPENSE`
+    accounts on the trial balance of the day, which Xero resets at the fiscal year start.
+  - Proven on the demo company at 2026-12-31: the asset, liability and equity rows of the trial balance were those of
+    the BalanceSheet report, and its income and expense rows came to its Current Year Earnings row.
+  - It needs `accounting.reports.trialbalance`, `accounting.reports.profitandloss` and `accounting.settings`, not
+    `accounting.reports.balancesheet`.
+- Contact writes, decided 2026-12-20 (#98):
+  - Create is `PUT Contacts`. Update is `POST Contacts/{id}`, after a read of the contact: a POST to an id that no
+    contact has creates one (sandbox call: it answered 400 "Contact name cannot be empty"). Both answer the whole
+    contact. Every write sends a new `Idempotency-Key`, so a retry never writes twice; writes are `retrySafe`.
+  - Written: name, firstName, lastName, email, taxNumber, currency, accountNumber, phone (the DEFAULT phone, sent
+    whole), status (`ContactStatus`), addresses. Limits from the contacts page: name, firstName, lastName and email
+    255; taxNumber, accountNumber and phone 50; address lines 500, city and region 255, postalCode and country 50.
+  - Roles: Xero sets IsCustomer and IsSupplier from the documents a contact is on ("Cannot be set via PUT or POST";
+    a PUT with IsCustomer was dropped without an error). So `isCustomer` and `isVendor` are required on create with
+    the one value `false`, and never updated. The website is read only: Xero dropped it without an error.
+  - Addresses: kinds `billing` (POBOX) and `other` (STREET); DELIVERY "is not valid for Contacts", so `shipping` is
+    not written. Xero merges an address field by field and an empty value clears a field, so both types are sent
+    whole, empty where the unified address has none, and the list sent replaces the one there.
+  - A name another active contact holds is refused with 400 "...already assigned to another contact...", read as
+    `rejected`. The name of an archived contact is accepted on create and on update (sandbox calls).
+  - Read back in the order of their kinds (billing, shipping, other), as the unified model says; Xero sends STREET
+    before POBOX.
+  - Status: a contact can be archived, never brought back, so `status` is written with the one value `archived`.
+    Xero refuses any change to an archived contact: "Archived contacts cannot currently be edited via the API"
+    (sandbox call), read as `rejected`.
+  - An account number another contact holds, archived ones included, is refused: "The Account Number already exists"
+    (sandbox call), read as `rejected`.
+- Document writes (invoices, bills, credit notes, vendor credits), decided 2026-12-20 (#106):
+  - Create is `PUT Invoices` or `PUT CreditNotes` with the Type of the kind; update is `POST {path}/{id}`, after a
+    read of the document. Every write sends `unitdp=4` and a new `Idempotency-Key`; writes are `retrySafe`.
+  - `post` true sends Status AUTHORISED, false sends DRAFT. Void posts Status VOIDED, after a read (Xero refuses
+    VOIDED on a draft with 400 "Invoice not of valid status for modification", read as `rejected`). Delete posts
+    Status DELETED after a read; Xero answers the deleted document, which reads as not found, so that answer is
+    success. A document already deleted gives `not_found`.
+  - Written: number (255), contactId, issueDate, dueDate, currency, exchangeRate (sent as CurrencyRate, foreign per
+    base, so 1/exchangeRate), taxMode (LineAmountTypes Exclusive, Inclusive, NoTax), reference (255), lines:
+    description (4000), item, accountId (AccountID), quantity, unitPrice, discountPercent (DiscountRate), amount,
+    taxRateId (TaxType), taxAmount, tracking by category and option ids (Xero adds the names).
+  - An item is sent by its code: Xero dropped `Item: {ItemID}` without an error and kept ItemCode (sandbox call). The
+    connector reads each distinct item once (`GET Items/{id}`); an id no item has is `rejected` at
+    `lines.N.itemId`.
+  - Xero refuses an AUTHORISED invoice or bill without a DueDate (400 "The document DueDate field must be
+    specified."). A field case cannot name `post` (cases name read fields only), so dueDate is required on create
+    for invoices and bills, drafts included.
+  - Discounts: ACCPAYCREDIT with a DiscountRate was refused (400 "The document total does not equal the sum of the
+    lines."); the invoices page says discounts are for ACCREC only. Bills and vendor credits do not write
+    `lines.discountPercent`.
+  - Not written: memo (Xero has no document memo the connector reads).
+- Credit allocations, decided 2026-12-20 (#109):
+  - Written on create only: Xero refuses an allocation in the create call ("You cannot create and allocate a credit
+    note in a single call") and allocates only an AUTHORISED credit. `allocations`, `allocations.documentId` and
+    `allocations.amount` are create-only; `allocations.date` is read only, because Xero sets it ("the latter of the
+    invoice date and the credit note date"). A change of allocations is `unsupported`.
+  - Allocations on a draft (`post` false) are `rejected` at `allocations` before any call.
+  - Before anything is written, each document is read once (`GET Invoices/{id}`), as for payments: none of the
+    kind (an invoice for a credit note, a bill for a vendor credit) is `rejected` at
+    `allocations.N.documentId`; another contact at `contactId`; another currency at `currency`; more than a document
+    still owes, after the earlier allocations to it, is `rejected` (`over_allocated`) at `allocations.N.amount`.
+  - Then `PUT CreditNotes`, then one `PUT CreditNotes/{id}/Allocations` with `{Allocations:[{Amount, Invoice}]}`
+    per allocation, in order, then a read of the credit for the answer. Allocations together over the credit's
+    total are `rejected` (`over_allocated`) at `allocations`, checked once the total is known.
+  - When an allocation fails or the total is exceeded, the allocations made are deleted
+    (`DELETE CreditNotes/{id}/Allocations/{AllocationID}`, not `retrySafe`) and the credit is voided; the failure
+    is answered. Xero refuses to void a credit that has an allocation (sandbox call: "This document cannot be edited
+    as it has a payment or credit note allocated to it"), hence the order. When the undo fails, the credit stays and
+    the operator log gets `credit_not_undone` with its id.
+  - Sandbox, 2026-12-20: the allocation PUT answers each allocation with its `AllocationID` and a Date of year 1;
+    the DELETE answers 200; the void after it answers VOIDED.
+  - Unsettled: whether one PUT with several allocations is applied all or nothing, so one PUT per allocation is
+    sent.
+- Records a document write names, decided 2026-12-20 (#117):
+  - Sandbox calls, each a draft `PUT Invoices`: an unknown `AccountID` is accepted and removed from the line with
+    only a warning; an unknown `TrackingOptionID` is accepted and dropped with no warning; an unknown contact or
+    `TaxType` is refused (ValidationException) without naming the field. `GET TaxRates/{unknown}` answers 404.
+  - So before a document create or update, the adapter reads each distinct contact, account, tax rate (by its
+    code) and tracking category the input names, once each, in field order. One not there, or a tracking option its
+    category does not hold, is `rejected` (`other`) at its field (`contactId`, `lines.N.accountId`,
+    `lines.N.taxRateId`, `lines.N.tracking.M.optionId`) and nothing is sent. Any other failure of a read is answered
+    as it is. Items were already read for their codes.
+- Manual journal writes, decided 2026-12-20 (#120):
+  - From the manual: `PUT ManualJournals` creates, `POST ManualJournals/{id}` changes. `Narration` and at least two
+    `JournalLines` are required; a line needs `LineAmount` (debit positive, credit negative) and an account; it may
+    have `Description`, `TaxType` and at most 2 `Tracking` elements. `LineAmountTypes` defaults to `NoTax` and is not
+    sent.
+  - Sandbox calls: a line named by `AccountID` alone works; tracking named by category and option ids is kept. An
+    unknown `AccountID` is accepted and the line kept with no account, so the accounts, tax rates and tracking a
+    write names are read first, as for documents (#117). Unbalanced lines are refused (400 ValidationException).
+    `Narration` holds 3990 characters, a line `Description` 3999.
+  - A draft and a posted journal can both be changed; the lines sent replace those there, and an element left out
+    keeps its value. Status `VOIDED` works on a posted journal and `DELETED` on a draft; either the other way round
+    answers 400 "The status ... cannot be applied to the document", which is passed on as `rejected`. A voided
+    journal cannot be deleted.
+  - A journal is in the organisation's base currency, so a create in any other currency is `rejected` (`other`) at
+    `currency` and nothing is sent. `currency` cannot be changed.
+  - `memo` is required (Narration). `number`, `exchangeRate` and line contacts stay unsupported.
+  - Change, void and delete read the journal first; one not there or deleted is `not_found` and nothing is sent. A
+    delete answers done for a journal already gone, as documents do.
+- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
+  or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
 ## 3. Sage Intacct (`sage-intacct`)
 

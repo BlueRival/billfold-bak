@@ -1,0 +1,8 @@
+{
+  "source": "test/fake/connectors.ts",
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": { "access": "access-2", "refresh": "refresh-2", "seconds": 3600 }
+  }
+}

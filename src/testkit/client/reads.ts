@@ -1,7 +1,7 @@
 // Uses every operation that reads the books.
 
 import { z } from 'zod';
-import type { Page } from '../../model/operations';
+import type { ListQuery, Page } from '../../model/operations';
 import type { Result } from '../../model/result';
 import type { Findings } from './findings';
 import { Fields, findDifferences, toFields } from './record';
@@ -24,13 +24,12 @@ async function readAll<T>(
   return found;
 }
 
-/** Every record of one type that is in use. */
-export async function listAll({
-  session,
-  type,
-  part,
-}: Subject): Promise<readonly Fields[]> {
-  return await readAll(session.findings, `${type}.list`, part.all());
+/** Every record of one type that is in use, and with the query the archived ones too. */
+export async function listAll(
+  { session, type, part }: Subject,
+  query: ListQuery = {},
+): Promise<readonly Fields[]> {
+  return await readAll(session.findings, `${type}.list`, part.all(query));
 }
 
 const NAMED = /^Billfold test ([0-9]+)-/;

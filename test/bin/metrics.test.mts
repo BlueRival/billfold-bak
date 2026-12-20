@@ -1,7 +1,7 @@
 // The comparison of the measured metrics with their bars, on made-up numbers.
 
 import { describe, expect, it } from 'vitest';
-import { compare, type Metrics } from '../../bin/metrics.mts';
+import { compare, failing, type Metrics } from '../../bin/metrics.mts';
 
 const BARS: Metrics = {
   lineCoverage: 100,
@@ -40,4 +40,31 @@ describe('compare', () => {
       better: ['testCount', 'packageBytes'],
     });
   });
+});
+
+describe('failing', () => {
+  it('fails on a worse metric that ratchets', () => {
+    expect(failing(['testCount', 'lintWarnings'], '0.3.0')).toEqual([
+      'testCount',
+      'lintWarnings',
+    ]);
+  });
+
+  it('never fails on the test run time, which depends on the machine', () => {
+    expect(failing(['testSeconds'], '2.0.0')).toEqual([]);
+  });
+
+  it.each(['0.0.1', '0.9.9'])(
+    'does not fail on the package size at version %s',
+    version => {
+      expect(failing(['packageBytes'], version)).toEqual([]);
+    },
+  );
+
+  it.each(['1.0.0', '12.1.0'])(
+    'fails on the package size from version %s',
+    version => {
+      expect(failing(['packageBytes'], version)).toEqual(['packageBytes']);
+    },
+  );
 });

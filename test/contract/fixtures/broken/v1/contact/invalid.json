@@ -1,0 +1,5 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": { "status": 200, "headers": {}, "body": { "id": "7" } }
+}

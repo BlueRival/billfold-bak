@@ -1,0 +1,24 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "list",
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "4",
+          "created_at": "2026-01-05T10:00:00Z",
+          "updated_at": "2026-01-06T10:00:00Z",
+          "status": "active",
+          "code": "200",
+          "name": "Sales",
+          "description": "Income from sales",
+          "type": "income",
+          "currency": "EUR",
+          "parent_id": "3"
+        }
+      ]
+    }
+  }
+}

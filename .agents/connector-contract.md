@@ -44,7 +44,7 @@ export interface Adapter {
   readonly classify: Classifier;
   readonly company: CompanyHandler;
   readonly objects: ObjectHandlers;
-  readonly reports: ReportHandlers;
+  readonly reports?: ReportHandlers;
   readonly ledger?: LedgerHandler;          // needed for any computed report except aging
 }
 ```
@@ -167,12 +167,39 @@ export interface LedgerHandler {
   list(ctx: CallContext, query: LedgerQuery): Promise<Result<Page<LedgerLine>>>;
 }
 
+export type NativeReportKind =
+  'trial_balance' | 'profit_and_loss' | 'balance_sheet' | 'aged_receivables' | 'aged_payables';
+
+export interface InFiscalYear {
+  readonly fiscalYearStart: LocalDate;
+}
+
+export interface NativeRequests {
+  readonly trial_balance: ReportRequestOf<'trial_balance'> & InFiscalYear;
+  readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
+  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & InFiscalYear;
+  readonly aged_receivables: ReportRequestOf<'aged_receivables'>;
+  readonly aged_payables: ReportRequestOf<'aged_payables'>;
+}
+
 export type ReportHandlers = {
-  readonly [K in ReportKind]?: (ctx: CallContext, request: ReportRequestOf<K>) => Promise<Result<NativeReportOf<K>>>;
+  readonly [K in NativeReportKind]?: (ctx: CallContext, request: NativeRequests[K]) => Promise<Result<NativeReportOf<K>>>;
 };
-// NativeReportOf<K> is the amounts of the report without its layout: per column, an amount for each account (or for a
-// StatementSection, when tied to no account), and the totals the vendor states. Core builds the report from it. Its
-// schemas are written with the reports, in M4.
+// fiscalYearStart is the first day of the fiscal year that holds asOf. Core works it out from the company's fiscal year
+// start, the same way it does for a computed balance sheet, so a handler never works out a fiscal year itself. A
+// vendor that closes each fiscal year into retained earnings needs it to undo that close.
+// NativeReportOf<K> is the report without its layout (src/contract/native-reports.ts):
+// - trial_balance and profit_and_loss: { balances: { accountId, balance }[] }.
+// - balance_sheet: the same, plus retainedEarnings (net income of every fiscal year before the one containing asOf)
+//   and currentYearEarnings (net income from the start of that fiscal year to asOf).
+// A balance is in home currency minor units, positive for a debit. The two earnings are positive for a profit. Each
+// account appears at most once and is an account of the chart. Totals the vendor states are not passed: core adds up
+// the balances, so the totals always match the rows. An account the vendor leaves out has no balance.
+// - aged_receivables and aged_payables: { contacts: { contactId, amounts }[] }, what each contact owes or is owed on
+//   asOf, with one amount per default bucket (not yet due, 1-30, 31-60, 61-90 and over 90 days past due), in home
+//   currency minor units. Each contact appears at most once and is a contact of the contact list; core names the rows
+//   from it and leaves out a contact whose amounts are all zero. A vendor whose buckets differ from the default ones
+//   has no handler: the handler refuses an answer whose buckets it does not recognise with `response_invalid`.
 ```
 
 Rules for handlers:
@@ -185,6 +212,10 @@ Rules for handlers:
 - Mapping functions are pure, total and tested with fixtures. They never call I/O.
 - A vendor value that has no unified equivalent is not invented. Either it maps to a documented unified value, or the
   handler returns `response_invalid` and the mapping gap becomes a spec question.
+- Exception: a record whose kind has no unified equivalent (for example an account type or an item type that the
+  unified model lacks, and that never posts to the ledger) is left out of lists, and `get` of it returns `not_found`.
+  A list counts it when it decides whether a page was full. A write whose answer is such a record returns
+  `response_invalid`. Each connector names these kinds in `.agents/connectors.md`.
 - A handler never ignores part of its input. What the vendor cannot take is `unsupported` in the adapter's `fields`,
   and core refuses it before the handler is called.
 - Core validates every handler result against the unified read schema before returning it to the host.
@@ -272,7 +303,9 @@ contract suite runs it, so a faulty connector does not ship, and hosts do not pa
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
 - a report is declared with neither a handler nor the data core needs to compute it (ledger handler and account list for
-  statements; invoice or bill list for aging);
+  statements; for aging, the invoice, credit note and payment lists or the bill, vendor credit and bill payment lists, and the contact list). A statement with a handler needs only the account list, and an aged report with a handler only the contact list;
+- a report lists a basis other than `accrual` and has no handler, since core computes accrual only;
+- an adapter has a report handler for a report its capabilities do not list;
 - `optimisticConcurrency` is true for an object with no `update`.
 
 ## 10. Testkit suites
@@ -282,27 +315,100 @@ fixtures; the second knows nothing about it.
 
 ### 10.1 Connector contract suite
 
-`billfold/testkit` exports `runConnectorContract({ connector, options, fixtures })`. A connector's test file calls it once. It
-runs `checkConnector`, and then, for each adapter and each declared operation, against the mock fetch:
+`billfold/testkit` exports `runConnectorContract({ module, options, fixtures })` and returns every fault it finds, like the
+client suite. A connector's test file calls it once:
 
-1. A success response from fixtures maps to a value that passes the unified read schema.
+```ts
+const faults = await runConnectorContract({
+  module: await import('@billfold/<id>'),
+  options: { ... },
+  fixtures: new URL('../fixtures/', import.meta.url),
+});
+```
+
+`module` is the package's namespace, so check 11 can see every export. `fixtures` is the folder that holds one folder per
+adapter. Every operation that an adapter's capabilities declare for an object needs a fixture with a success answer,
+and a `list` also needs one whose page has a next cursor, for check 3, unless a list fixture of the object is marked
+`complete`. A page marked `complete` that has a next cursor is a fault. Each one missing is a fault at
+`fixtures/<adapter>/<object>`. The suite runs `checkConnector`, and then, for each adapter and each declared operation,
+against the mock fetch:
+
+1. A success response from fixtures maps to a value that passes the unified read schema. When the fixture has
+   `before`, the operation sends exactly one request for each of its answers.
 2. Every error fixture classifies to its expected error code and retryability.
-3. A list with two pages walks both pages and stops; a repeated cursor ends with `internal`.
-4. A write sends a request whose body matches the recorded expected request fixture.
-5. A `401` triggers exactly one refresh and one retry.
+3. A list with two pages walks both pages and stops; a repeated cursor ends with `internal`. The suite takes each list
+   fixture whose page has a next cursor, with a list fixture of the same object whose page has none. It walks the list,
+   answers the first request with the first fixture and every later request with the second, and checks that the walk
+   gives the items of both pages after two requests. Then it answers the first two requests with the first fixture,
+   and checks that the walk ends with `internal` after those two. A third request means the next cursor changed though
+   the answer did not; the suite answers it with the second fixture, so the walk ends there and not at the page limit
+   of core, and reports the fault. It skips this second walk for a first page marked `cursorFromRequest`: when the
+   connector builds the next cursor from the request (a start position, a date window), the same answer twice cannot
+   repeat it.
+4. A write sends a request whose body matches the recorded expected request fixture. The suite runs each fixture of a
+   `create`, `update`, `void` or `delete` with a success answer, which must have `request`, and checks that one of the
+   requests it sends has that body: the same text when `request` is a string, else the same JSON.
+5. A `401` triggers exactly one refresh and one retry. For each adapter the suite takes its first fixture with a success
+   answer, answers the first request with a `401` and no body, the refresh with `auth/refresh.json`, and the retry with the
+   fixture's answer.
 6. Every field declared writable changes the request when its value changes, and every field declared readable is filled
    by at least one fixture. No fixture fills a field declared unreadable.
+   The suite looks at each object of an adapter that has a fixture of `get`, `list`, `create`, `update` or `void` with a
+   success answer; `delete` and `list_deleted` give no fields of the object. Every field without fields of its own that
+   the table declares readable must have a value in what one of those fixtures gives, and no fixture may give a value in
+   a field the table declares unreadable. `null` and an empty list are not values. For each operation `create` and `update` with such a fixture, every field without fields of its
+   own that the table declares writable for the operation must have a value in the `input` of one of them. In each such
+   fixture, the suite changes each of those values alone and checks that the requests it sends change. It changes a
+   boolean to the other one, a number by one, and a text to another of the values the table lists for the field, else
+   another value of its enum, else by moving its last letter or digit one step up, or one step down when the handle
+   refuses that. A value that the handle refuses in every changed form is not checked.
+
+In checks 1, 4, 6 and 9, a handle that reads the company, as a write does for its home currency, is given without a
+request what the adapter's first `company` fixture of `get` with a success answer gives, since the answer of the
+fixture under test is not a company. The `company` fixtures themselves, and check 5, run on the adapter as it is.
 7. The connector's id and name, adapter ids, vendor codes and the text of error fixtures appear nowhere in what the functions and
    the handle return. For `session` and `credentials`, which are opaque, the host's documentation says not to read them.
-8. Adapters given fixtures of the same record return the same id for it.
-9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting).
+   For each adapter the suite runs each of its fixtures and reads every text in what the handle gives, and in its
+   capabilities. A text fails when it holds one of those texts with no letter or digit right before or after it. The
+   texts of error fixtures are the texts in their answers, which hold the vendor codes too.
+8. Adapters given fixtures of the same record return the same id for it. The suite runs each fixture of `get`, `list`,
+   `create`, `update` or `void` with a success answer, and compares the ids of the records each gives, in order, with
+   those of the same `<object>/<case>.json` in the first adapter folder that has it.
+9. A rate-limit response with a delay is retried after exactly that delay on the fake clock (no real waiting). The suite
+   runs each fixture whose `expected` has `retryAfterMs`, answers every request with it, and checks the time between the
+   requests. A read must be retried when the delay is within the retry policy.
 10. `configure` accepts the options, and refuses them with the right key in `issues` when a required one is missing, a
     choice is not in the list, or a key is unknown.
 11. The package exports the connector and nothing else.
 
-Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json` with
-`{ source: "<vendor doc URL or 'sandbox YYYY-MM-DD'>", request?: {...}, response: { status, headers, body } }`. Every
-fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
+Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`, each file one object:
+
+```ts
+{
+  source: string,          // the vendor doc URL, or 'sandbox YYYY-MM-DD'
+  operation: Operation,    // the operation, such as 'create'; the object is the folder name
+  input?: JsonValue,       // for a write: the unified argument the handler is called with
+  id?: string,             // for get, update, void and delete: the id the handler is called with; '1' when left out
+  complete?: true,         // for a list: the page holds every record, because the vendor answers every record in one page
+  cursorFromRequest?: true, // for a list: the next cursor comes from the request, not from the answer
+  request?: JsonValue,     // for a write: the request the connector must send for `input`
+  before?: Response[],     // the answers to the requests the operation sends before its last one, in order; each a success
+  response: Response,      // the answer to the last request: { status: number, headers: Record<string, string>, body: JsonValue }; a string body is the raw text, so '' is no body; any other value is sent as JSON
+  expected?: { code: ErrorCode, retryable: boolean, retryAfterMs?: number },  // required when status is not 2xx
+}
+```
+
+The suite answers the requests of an operation in turn: first each answer of `before`, then `response`, which also
+answers every request after it, such as a retry. A fixture without `before` answers every request with `response`.
+Wherever a check below counts requests, one call of the operation counts as one request for each answer of its
+fixture.
+
+The answers of the vendor's sign-in service belong to no adapter. They live in `test/fixtures/auth/<step>.json`, where the
+step is `exchange`, `refresh` or `revoke`, in the same format without `operation`, `input` and `before`. Check 5 needs
+`auth/refresh.json`.
+
+The case name is free text. The same `<object>/<case>.json` path in two adapter folders describes the same record (check
+8). Every fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
 
 ### 10.2 Client suite
 

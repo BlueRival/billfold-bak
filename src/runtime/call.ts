@@ -36,6 +36,8 @@ export interface CallerSettings {
   readonly rules?: readonly LimitRule[];
   readonly limiter: Limiter;
   readonly services: Services;
+  /** How long a request may take, when its connector sets no time for it. */
+  readonly timeoutMs?: number | undefined;
 }
 
 /** What the work of a call has to do it with. */
@@ -54,11 +56,19 @@ export interface Plan<T> {
   work(place: Place): Promise<Result<T>>;
 }
 
+/** What a host may give every call of a handle. */
+export interface CallOptions {
+  /** Stops the call. It then returns `aborted`. */
+  readonly signal?: AbortSignal | undefined;
+}
+
 export interface Call<T> {
   /** For example `invoice.list`. */
   readonly operation: string;
   /** Checks the call before anything is sent. */
   plan(can: Capabilities): Result<Plan<T>>;
+  /** The signal of the host. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 /** Makes the calls of one handle. */
@@ -93,13 +103,18 @@ function toToken(payload: Result<CredentialsPayload>): Result<string> {
   return payload.ok ? ok(payload.value.credentials.accessToken) : payload;
 }
 
+interface Opening {
+  readonly adapter: Adapter;
+  /** The signal of the host, if it gave one. */
+  readonly signal?: AbortSignal | undefined;
+  readonly onVersionGone: (canRepeat: boolean) => void;
+}
+
 async function openContext(
   settings: CallerSettings,
-  adapter: Adapter,
-  onVersionGone: (canRepeat: boolean) => void,
+  { adapter, signal = new AbortController().signal, onVersionGone }: Opening,
 ): Promise<Result<CallContext>> {
-  const { keeper, tenant, owner, limiter, services } = settings;
-  const { signal } = new AbortController();
+  const { keeper, tenant, owner, limiter, services, timeoutMs } = settings;
   const payload = await keeper.current(signal);
   if (!payload.ok) {
     return payload;
@@ -108,6 +123,7 @@ async function openContext(
   const http = createHttpClient({
     ...services,
     signal,
+    timeoutMs,
     limiter,
     limits: keyLimits(settings.rules ?? adapter.limits, owner),
     tokens: {
@@ -134,13 +150,27 @@ function warnOfEnd(
   }
 }
 
+/** The adapter that an inspection named, and what it may do there. */
+function findServing(
+  { configured, services }: CallerSettings,
+  { adapterId, capabilities }: Inspection,
+  access: CallContext['access'],
+): Result<Serving> {
+  const adapter = configured.adapters.find(one => one.id === adapterId);
+  if (adapter === undefined) {
+    services.logger.error('adapter_unknown', { adapter: adapterId });
+    return err(createError('internal'));
+  }
+  return ok({ adapter, can: allowedOf(capabilities, { adapter, access }) });
+}
+
 /** Asks the connector which of its adapters serves the company. */
 async function inspect(settings: CallerSettings): Promise<Result<Serving>> {
   const { configured, services } = settings;
   const { logger } = services;
   return await guard(logger, async () => {
-    const [newest] = configured.adapters;
-    const ctx = await openContext(settings, newest, ignore);
+    const [adapter] = configured.adapters;
+    const ctx = await openContext(settings, { adapter, onVersionGone: ignore });
     if (!ctx.ok) {
       return ctx;
     }
@@ -154,14 +184,7 @@ async function inspect(settings: CallerSettings): Promise<Result<Serving>> {
     if (!found.ok) {
       return found;
     }
-    const { adapterId, capabilities } = found.value;
-    const adapter = configured.adapters.find(one => one.id === adapterId);
-    if (adapter === undefined) {
-      logger.error('adapter_unknown', { adapter: adapterId });
-      return err(createError('internal'));
-    }
-    const { access } = ctx.value;
-    return ok({ adapter, can: allowedOf(capabilities, { adapter, access }) });
+    return findServing(settings, found.value, ctx.value.access);
   });
 }
 
@@ -184,12 +207,15 @@ class HandleCaller implements Caller {
   }
 
   async run<T>(call: Call<T>): Promise<Result<T>> {
+    const { operation } = call;
+    if (call.signal?.aborted === true) {
+      return err(createError('aborted', { operation }));
+    }
     const first = await this.#attempt(call);
     const result =
       first.result.ok || first.gone.length === 0
         ? first.result
         : await this.#goOn(call, first);
-    const { operation } = call;
     return result.ok ? result : err({ ...result.error, operation });
   }
 
@@ -209,8 +235,12 @@ class HandleCaller implements Caller {
     }
     const { adapter } = place.value;
     const result = await guard(this.services.logger, async () => {
-      const ctx = await openContext(this.#settings, adapter, canRepeat => {
-        gone.push(canRepeat);
+      const ctx = await openContext(this.#settings, {
+        adapter,
+        signal: call.signal,
+        onVersionGone: canRepeat => {
+          gone.push(canRepeat);
+        },
       });
       const wrap = this.#wrapper(adapter);
       return ctx.ok

@@ -163,6 +163,14 @@ const pl = await books.reports.profitAndLoss({ from: '2026-01-01', to: '2026-06-
   `update`, `void`, `delete`, `listDeleted`. `capabilities()` says beforehand what this
   connection can do, down to the field, and anything outside it returns `unsupported` (`unified-model.md` section 8).
 - `all` yields a `Result` for each record. An error is the last thing it yields.
+- Every call takes an optional last argument with a `signal` (an `AbortSignal`), for example
+  `books.invoices.get(id, { signal })`. For `update`, `void` and `delete` it is the same argument as `expectedVersion`.
+  When the signal aborts, the call stops waiting (for the limiter, a retry delay or the response) and returns
+  `aborted`. A call whose signal has already aborted returns `aborted` and sends nothing. A write that was already
+  sent may still have been made; `aborted` does not say it was not.
+- Each request times out after 30 seconds, unless the connector sets its own time for that request. A host changes the
+  30 seconds with `timeoutMs` in the `connect` arguments. A request that times out is retried under core's policy, and
+  the call returns `timeout` when the retries are used up.
 - Every call validates its input with the unified write schema before anything goes out, so plain JavaScript callers
   get the same protection as TypeScript callers. Invalid input returns `validation_failed` with paths.
 - Every value a connector returns is validated against the unified read schema before the host sees it. A failure
@@ -247,13 +255,21 @@ from the testkit and never wait in real time.
 
 Two sources, chosen per report and per connector:
 
-- `native`: the connector calls the vendor's report API and returns amounts per account. Core lays the report out.
+- `native`: the connector calls the vendor's report API and returns a balance per account (connector-contract.md
+  section 5). Core checks that each balance is for one account of the chart, then lays the report out.
 - `computed`: core computes the report from unified data the connector supplies (accounts, ledger lines, open
   documents, company info), with pure functions in `reports/`.
 
-Core uses the native source when the adapter has a handler for the report and the basis, and computes otherwise. The
-host does not choose and is not told: the report has the same layout and rules either way. Version 1 computes accrual
-basis only, so cash basis is in `capabilities()` only where it is native.
+Both sources meet in one value: the chart of accounts and a balance per account (`reports/balances.ts`). Core lays every
+trial balance, profit and loss and balance sheet out from it, so the host gets the same layout and rules whichever
+source made it. The host does not choose and is not told.
+
+Core uses the native source when the adapter has a handler for the report, for every basis the adapter lists for it.
+Without a handler, core computes, on the accrual basis only. So cash basis is in `capabilities()` only where it is
+native, and `checkConnector` finds a listed basis other than accrual that no handler serves. Native handlers exist for
+the trial balance, the profit and loss, the balance sheet and the two aged reports. The general ledger is always
+computed. An aged report from a handler is laid out by core the same way as a computed one: the default buckets, a row
+per contact named from the contact list, in name order, and totals that core adds up.
 
 Computation rules:
 
@@ -263,8 +279,16 @@ Computation rules:
 - Balance sheet: asset, liability and equity accounts as of `asOf`, plus retained earnings (net income of all fiscal
   years before the one containing `asOf`) and current year earnings, using the company's fiscal year start.
 - General ledger: per account, opening balance before `from`, lines in range, closing balance.
-- Aging: from open invoices (receivables) or bills (payables) and their due dates, as of today only in version 1.
-  Historical aging needs payment history and comes later.
+- Aging: from what is open for each contact, as of today only. Receivables age open invoices from their due date, less
+  the balance of open credit notes from their issue date and the unallocated part of posted payments from their date.
+  Payables do the same with bills, vendor credits and bill payments. A contact with nothing in any bucket is left out;
+  one with only credit shows negative amounts. Draft and void documents count for nothing. Today is the date in the company's time zone, or in UTC when the company has none or one the runtime does not
+  know. Another day gives `unsupported`, because a document gives only its current balance. An aged report with a
+  handler is made for any day. `capabilities().reports[kind].anyDay` says which: core sets it, false for an aged report
+  without a handler and true for every other report.
+- A report that needs all history (trial balance, balance sheet, the opening balances of the general ledger) reads the
+  ledger from 1900-01-01. QuickBooks Online accepts that date (sandbox, 2026-12-19). If a vendor refuses or slows down
+  on dates that old, `Capabilities` gets a generic earliest ledger date, decided in this spec first.
 - All computed amounts are in the company's home currency, from the ledger lines' home amounts.
 
 Correctness check: for connectors with both native and computed reports available (QuickBooks Online and Xero
