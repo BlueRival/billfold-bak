@@ -4,7 +4,9 @@ import type {
   Capabilities,
   ObjectCapabilities,
   ObjectType,
+  ReportCapabilities,
 } from '../model/operations';
+import type { ReportKind } from '../model/reports';
 import type { ConfigField, LimitRule, Options } from '../model/options';
 import { ConnectorId } from '../model/primitives';
 import type { LocalDate } from '../model/primitives';
@@ -28,9 +30,16 @@ export const ConnectorManifest = z
 export type ConnectorManifest = z.infer<typeof ConnectorManifest>;
 
 /** `Capabilities` without the operations, which follow from the handlers. */
-export interface AdapterCapabilities extends Omit<Capabilities, 'objects'> {
+export interface AdapterCapabilities extends Omit<
+  Capabilities,
+  'objects' | 'reports'
+> {
   readonly objects: {
     readonly [K in ObjectType]?: Omit<ObjectCapabilities, 'operations'>;
+  };
+  /** Core sets `anyDay` from the handlers. */
+  readonly reports: {
+    readonly [K in ReportKind]?: Omit<ReportCapabilities, 'anyDay'>;
   };
 }
 

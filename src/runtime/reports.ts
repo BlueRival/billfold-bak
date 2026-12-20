@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { Clock } from '../contract/clock';
 import type {
   InFiscalYear,
+  NativeAging,
   NativeBalances,
   NativeReportKind,
   NativeReportOf,
@@ -26,7 +27,7 @@ import type {
 } from '../model/reports';
 import { err, ok } from '../model/result';
 import type { Result } from '../model/result';
-import { agedReport } from '../reports/aging';
+import { agedFromVendor, agedReport } from '../reports/aging';
 import { balanceSheet, balanceSheetOf } from '../reports/balance-sheet';
 import { balancesFrom } from '../reports/balances';
 import type { Balances } from '../reports/balances';
@@ -300,19 +301,28 @@ async function companyToday(
     : err(createError('unsupported'));
 }
 
+interface AgedRequest {
+  readonly kind: AgedReport['kind'];
+  readonly asOf: LocalDate;
+}
+
+type AgedKind = AgedReport['kind'];
+
+/** Where an aged report comes from: the vendor, or else the open documents. */
+interface AgingSources<K extends AgedKind> {
+  readonly native: (
+    request: ReportRequestOf<K>,
+  ) => Promise<Result<NativeAging | undefined>>;
+  readonly documents: Documents;
+}
+
 /** Ages the open documents as of today. */
-async function aged(
+async function computedAging(
   context: Context,
-  request: Result<{
-    readonly kind: AgedReport['kind'];
-    readonly asOf: LocalDate;
-  }>,
+  request: AgedRequest,
   documents: Documents,
 ): Promise<Result<AgedReport>> {
-  if (!request.ok) {
-    return request;
-  }
-  const company = await companyToday(context, request.value.asOf);
+  const company = await companyToday(context, request.asOf);
   if (!company.ok) {
     return company;
   }
@@ -323,12 +333,51 @@ async function aged(
   const names = await namesOf(context.sources);
   return names.ok
     ? agedReport({
-        ...request.value,
+        ...request,
         currency: company.value.homeCurrency,
         documents: found.value,
         names: names.value,
       })
     : names;
+}
+
+/** Lays out the aging the vendor made, for any day. */
+async function vendorAging(
+  { sources }: Context,
+  request: AgedRequest,
+  given: NativeAging,
+): Promise<Result<AgedReport>> {
+  const company = await sources.company();
+  if (!company.ok) {
+    return company;
+  }
+  const names = await namesOf(sources);
+  return names.ok
+    ? agedFromVendor({
+        ...request,
+        currency: company.value.homeCurrency,
+        contacts: given.contacts,
+        names: names.value,
+      })
+    : names;
+}
+
+/** The aging the vendor makes, or else the aging core computes. */
+async function aged<K extends AgedKind>(
+  context: Context,
+  request: Result<ReportRequestOf<K>>,
+  from: AgingSources<K>,
+): Promise<Result<AgedReport>> {
+  if (!request.ok) {
+    return request;
+  }
+  const given = await from.native(request.value);
+  if (!given.ok) {
+    return given;
+  }
+  return given.value === undefined
+    ? await computedAging(context, request.value, from.documents)
+    : await vendorAging(context, request.value, given.value);
 }
 
 const untilAsOf = ({ asOf }: { readonly asOf: LocalDate }) => ({
@@ -467,13 +516,16 @@ export function createReports(
           { ...value, kind: 'aged_receivables' },
           capabilities,
         ),
-        sources.invoices,
+        {
+          native: sources.native.aged_receivables,
+          documents: sources.invoices,
+        },
       ),
     agedPayables: async value =>
       await aged(
         context,
         permit(PAYABLES, { ...value, kind: 'aged_payables' }, capabilities),
-        sources.bills,
+        { native: sources.native.aged_payables, documents: sources.bills },
       ),
   };
 }
