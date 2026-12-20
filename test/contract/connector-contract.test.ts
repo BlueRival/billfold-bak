@@ -4,6 +4,7 @@ import type { HttpClient } from '../../src/contract/http';
 import { CompanyInfo } from '../../src/model/company';
 import { createError } from '../../src/model/errors';
 import { err, ok } from '../../src/model/result';
+import { ListQuery } from '../../src/model/operations';
 import { RemoteId } from '../../src/model/primitives';
 import { runConnectorContract } from '../../src/testkit/contract/run';
 import { fullBooks, smallBooks } from '../fake/connectors';
@@ -74,6 +75,43 @@ const named = (adapter: Adapter): Adapter => {
           },
   };
 };
+
+type Get = NonNullable<NonNullable<Adapter['objects']['contact']>['get']>;
+
+/** The adapter of `named`, whose read of one contact `read` wraps. */
+const reading =
+  (read: (get: Get, adapter: Adapter) => Get) =>
+  (adapter: Adapter): Adapter => {
+    const shown = named(adapter);
+    const { contact } = shown.objects;
+    const get = contact?.get?.bind(contact);
+    return get === undefined
+      ? shown
+      : { ...shown, objects: { contact: { get: read(get, adapter) } } };
+  };
+
+/** Lists the contacts before it reads one, so each read sends two requests. */
+const askingFirst =
+  (get: Get, adapter: Adapter): Get =>
+  async (ctx, id) => {
+    const { contact } = adapter.objects;
+    const page =
+      contact?.list === undefined
+        ? err(createError('unsupported'))
+        : await contact.list(ctx, ListQuery.parse({}));
+    return page.ok ? await get(ctx, id) : page;
+  };
+
+const asksFirst = reading(askingFirst);
+
+/** Reads the contact once more after `askingFirst`, so each read sends three requests. */
+const asksFirstReadsTwice = reading((get, adapter) => {
+  const asked = askingFirst(get, adapter);
+  return async (ctx, id) => {
+    const first = await asked(ctx, id);
+    return first.ok ? await get(ctx, id) : first;
+  };
+});
 
 /** Lists contacts, and does nothing else. */
 const listsContacts = (adapter: Adapter): Adapter => {
@@ -369,6 +407,15 @@ describe('the connector contract suite', () => {
     expect(faults).toEqual([]);
   });
 
+  it('answers each request of an operation in turn', async () => {
+    const faults = await runConnectorContract({
+      module: { smallBooks: changed(asksFirst) },
+      options,
+      fixtures: 'test/contract/fixtures/in-turn',
+    });
+    expect(faults).toEqual([]);
+  });
+
   it('calls every operation that a fixture can name', async () => {
     const full = fullBooks().target;
     const faults = await runConnectorContract({
@@ -491,6 +538,32 @@ describe('the connector contract suite on faults', () => {
           'It must wait 3000 ms before it sends the request again, and it waits 2000, 2000, 2000 ms.',
       },
     ]);
+  });
+
+  it('gives an operation that sends more requests than its fixture answers', async () => {
+    const faults = await runConnectorContract({
+      module: { smallBooks: changed(asksFirstReadsTwice) },
+      options,
+      fixtures: 'test/contract/fixtures/in-turn',
+    });
+    expect(faults).toContainEqual({
+      path: 'fixtures/v1/contact/ada.json',
+      message:
+        'The operation sends 3 requests, and the fixture has 2 answers. It needs one answer for each request, in order.',
+    });
+  });
+
+  it('gives an operation that sends fewer requests than its fixture answers', async () => {
+    const faults = await runConnectorContract({
+      module: { smallBooks: changed(named) },
+      options,
+      fixtures: 'test/contract/fixtures/in-turn',
+    });
+    expect(faults).toContainEqual({
+      path: 'fixtures/v1/contact/ada.json',
+      message:
+        'The operation sends 1 request, and the fixture has 2 answers. It needs one answer for each request, in order.',
+    });
   });
 
   it('needs the answer of a refresh', async () => {

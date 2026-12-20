@@ -1,5 +1,6 @@
 // The fixtures of the connector contract suite (.agents/connector-contract.md section 10.1):
-// `<adapter id>/<object>/<case>.json` and `auth/<step>.json`, each one recorded answer.
+// `<adapter id>/<object>/<case>.json` and `auth/<step>.json`. A sign-in fixture holds one recorded
+// answer; an operation fixture holds one for each request the operation sends.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
@@ -20,7 +21,7 @@ const Json: z.ZodType<JsonValue> = z.json();
 export const isSuccess = (status: number): boolean =>
   status >= 200 && status < 300;
 
-const Response = z
+export const Response = z
   .strictObject({
     status: z.int().min(100).max(599),
     headers: z.record(z.string(), z.string()).readonly(),
@@ -57,6 +58,18 @@ interface Outcome {
 const hasExpected = ({ response, expected }: Outcome): boolean =>
   isSuccess(response.status) || expected !== undefined;
 
+const EARLY_FAILURE = {
+  message: 'Every answer before the last one is a success.',
+  path: ['before'],
+};
+
+interface Turns {
+  readonly before?: readonly { readonly status: number }[] | undefined;
+}
+
+const succeedsEarly = ({ before }: Turns): boolean =>
+  (before ?? []).every(({ status }) => isSuccess(status));
+
 const Answer = z.strictObject(Recorded);
 
 /** An answer of the vendor's sign-in service. */
@@ -70,6 +83,8 @@ export type AuthFixture = z.infer<typeof AuthFixture>;
 export const Fixture = z
   .strictObject({
     ...Recorded,
+    /** The answers to the requests the operation sends before its last one, in order. `response` answers the last. */
+    before: z.array(Response).readonly().optional(),
     operation: Operation,
     input: Json.optional(),
     /** The id that get, update, void and delete are called with. */
@@ -80,6 +95,7 @@ export const Fixture = z
     cursorFromRequest: z.literal(true).optional(),
   })
   .refine(hasExpected, NEEDS_EXPECTED)
+  .refine(succeedsEarly, EARLY_FAILURE)
   .readonly();
 export type Fixture = z.infer<typeof Fixture>;
 

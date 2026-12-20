@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { JsonValue } from '../../contract/http';
 import type { Operation } from '../../model/operations';
 import type { Issue } from '../../runtime/enforce';
-import { pathOf, renewAnyway, textOf } from './answers';
+import { inTurn, pathOf, renewAnyway } from './answers';
 import type { Subject } from './answers';
 import { onHandle } from './drive';
 import { isSuccess, parseJson } from './fixtures';
@@ -42,13 +42,13 @@ export async function send(
   fixture: Fixture,
 ): Promise<Sent> {
   const bodies: string[] = [];
-  const { response } = fixture;
+  const next = inTurn([fixture]);
   const done = await onHandle(
     {
       ...subject,
       answer: request => {
         bodies.push(request.body);
-        return { ...response, body: textOf(response.body) };
+        return next();
       },
       refresh: renewAnyway,
     },

@@ -26,6 +26,16 @@ const pathsOf = (texts: readonly FixtureFile[]) =>
   readFixtures(texts).issues.map(({ path }) => path);
 
 describe('reading fixtures', () => {
+  it('refuses an answer before the last one that is not a success', () => {
+    const early = { ...read, before: [refused.response] };
+    expect(readFixtures([file('v1/item/early.json', early)]).issues).toEqual([
+      {
+        path: 'fixtures/v1/item/early.json',
+        message: 'before: Every answer before the last one is a success.',
+      },
+    ]);
+  });
+
   it('reads a fixture of an adapter, with its object and case from its path', () => {
     const { cases, issues } = readFixtures([
       file('v1/invoice/refused.json', refused),

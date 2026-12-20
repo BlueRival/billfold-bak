@@ -4,7 +4,7 @@
 import type { ConnectorAuth } from '../../contract/auth';
 import type { Answer } from '../fetch';
 import type { Issue } from '../../runtime/enforce';
-import { pathOf, textOf } from './answers';
+import { answersOf, inTurn, pathOf, textOf } from './answers';
 import type { Subject } from './answers';
 import { onHandle } from './drive';
 import { isSuccess } from './fixtures';
@@ -18,16 +18,17 @@ class Probe {
   #refreshing = false;
   readonly #auth: ConnectorAuth;
   readonly #refreshAnswer: Answer;
-  readonly #caseAnswer: Answer;
+  readonly #caseAnswer: () => Answer;
+  readonly #answers: number;
 
   constructor(auth: ConnectorAuth, refresh: AuthFixture, one: Case) {
     this.#auth = auth;
-    const { response } = one.fixture;
     this.#refreshAnswer = {
       ...refresh.response,
       body: textOf(refresh.response.body),
     };
-    this.#caseAnswer = { ...response, body: textOf(response.body) };
+    this.#caseAnswer = inTurn([one.fixture]);
+    this.#answers = answersOf(one.fixture).length;
   }
 
   readonly refresh: ConnectorAuth['refresh'] = async (ctx, old) => {
@@ -43,12 +44,12 @@ class Probe {
       return this.#refreshAnswer;
     }
     this.#sent += 1;
-    return this.#sent === 1 ? { status: 401, body: '' } : this.#caseAnswer;
+    return this.#sent === 1 ? { status: 401, body: '' } : this.#caseAnswer();
   };
 
-  /** The fault, when it did not refresh once and send the request twice. */
+  /** The fault, when it did not refresh once and send the first request one more time. */
   faults(path: string): readonly Issue[] {
-    return this.#refreshes === 1 && this.#sent === 2
+    return this.#refreshes === 1 && this.#sent === this.#answers + 1
       ? []
       : [
           {

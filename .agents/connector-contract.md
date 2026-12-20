@@ -333,7 +333,8 @@ and a `list` also needs one whose page has a next cursor, for check 3, unless a 
 `fixtures/<adapter>/<object>`. The suite runs `checkConnector`, and then, for each adapter and each declared operation,
 against the mock fetch:
 
-1. A success response from fixtures maps to a value that passes the unified read schema.
+1. A success response from fixtures maps to a value that passes the unified read schema. When the fixture has
+   `before`, the operation sends exactly one request for each of its answers.
 2. Every error fixture classifies to its expected error code and retryability.
 3. A list with two pages walks both pages and stops; a repeated cursor ends with `internal`. The suite takes each list
    fixture whose page has a next cursor, with a list fixture of the same object whose page has none. It walks the list,
@@ -391,13 +392,19 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
   complete?: true,         // for a list: the page holds every record, because the vendor answers every record in one page
   cursorFromRequest?: true, // for a list: the next cursor comes from the request, not from the answer
   request?: JsonValue,     // for a write: the request the connector must send for `input`
-  response: { status: number, headers: Record<string, string>, body: JsonValue },  // a string body is the raw text, so '' is no body; any other value is sent as JSON
+  before?: Response[],     // the answers to the requests the operation sends before its last one, in order; each a success
+  response: Response,      // the answer to the last request: { status: number, headers: Record<string, string>, body: JsonValue }; a string body is the raw text, so '' is no body; any other value is sent as JSON
   expected?: { code: ErrorCode, retryable: boolean, retryAfterMs?: number },  // required when status is not 2xx
 }
 ```
 
+The suite answers the requests of an operation in turn: first each answer of `before`, then `response`, which also
+answers every request after it, such as a retry. A fixture without `before` answers every request with `response`.
+Wherever a check below counts requests, one call of the operation counts as one request for each answer of its
+fixture.
+
 The answers of the vendor's sign-in service belong to no adapter. They live in `test/fixtures/auth/<step>.json`, where the
-step is `exchange`, `refresh` or `revoke`, in the same format without `operation` and `input`. Check 5 needs
+step is `exchange`, `refresh` or `revoke`, in the same format without `operation`, `input` and `before`. Check 5 needs
 `auth/refresh.json`.
 
 The case name is free text. The same `<object>/<case>.json` path in two adapter folders describes the same record (check
