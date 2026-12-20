@@ -13,6 +13,9 @@ export const RecordMeta = {
 /** The fields of a setup record, which can be taken out of use. */
 export const SetupMeta = { ...RecordMeta, status: RecordStatus };
 
+/** What an update of a setup record changes besides its own fields: archived takes it out of use. */
+export const SetupChange = { status: RecordStatus };
+
 export const Address = z
   .strictObject({
     kind: z.enum(['billing', 'shipping', 'other']),

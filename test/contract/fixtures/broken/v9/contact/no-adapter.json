@@ -1,0 +1,6 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": { "status": 404, "headers": {}, "body": {} },
+  "expected": { "code": "not_found", "retryable": false }
+}

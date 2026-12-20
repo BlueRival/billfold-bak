@@ -16,6 +16,7 @@ const PaidDocument = z.enum([
   'credit_note',
   'bill',
   'vendor_credit',
+  'journal_entry',
 ]);
 
 /** A part of a payment that is used for one document. */
@@ -23,6 +24,7 @@ export const PaymentAllocation = z
   .strictObject({
     documentType: PaidDocument,
     documentId: RemoteId,
+    /** For a journal entry: negative when the entry is owed to the contact. */
     amount: MinorAmount,
   })
   .readonly();
@@ -44,8 +46,8 @@ function allocationsTo(
     )
     .readonly();
 }
-const FromCustomer = allocationsTo(['invoice', 'credit_note']);
-const ToVendor = allocationsTo(['bill', 'vendor_credit']);
+const FromCustomer = allocationsTo(['invoice', 'credit_note', 'journal_entry']);
+const ToVendor = allocationsTo(['bill', 'vendor_credit', 'journal_entry']);
 
 const PaymentFields = {
   contactId: RemoteId,
@@ -71,8 +73,21 @@ type Allocated = {
   readonly allocations: readonly PaymentAllocation[];
 };
 
+const CREDITS: readonly z.infer<typeof PaidDocument>[] = [
+  'credit_note',
+  'vendor_credit',
+];
+
+// A credit used for a document pays part of it, so it counts against the documents and not the amount.
+// A journal entry counts with its own sign.
 const isCovered = ({ amount, allocations }: Allocated): boolean =>
-  allocations.reduce((sum, part) => sum + part.amount, 0) <= amount;
+  allocations.reduce(
+    (sum, part) =>
+      CREDITS.includes(part.documentType)
+        ? sum - part.amount
+        : sum + part.amount,
+    0,
+  ) <= amount;
 const NOT_COVERED = {
   path: ['allocations'],
   message: 'The allocations come to more than the amount of the payment.',

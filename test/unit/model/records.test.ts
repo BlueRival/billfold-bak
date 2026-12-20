@@ -6,7 +6,8 @@ import {
   ContactCreate,
   ContactUpdate,
 } from '../../../src/model/contacts';
-import { Item, ItemCreate } from '../../../src/model/items';
+import { AccountCreate, AccountUpdate } from '../../../src/model/accounts';
+import { Item, ItemCreate, ItemUpdate } from '../../../src/model/items';
 import { TaxRate } from '../../../src/model/tax';
 import { TrackingOption } from '../../../src/model/tracking';
 
@@ -63,6 +64,26 @@ describe('a write shape', () => {
     });
     expect(ContactUpdate.safeParse({ id: '43' }).success).toBe(false);
     expect(ContactUpdate.safeParse({ phone: undefined }).success).toBe(false);
+  });
+
+  it.each([
+    ['an account', AccountUpdate],
+    ['a contact', ContactUpdate],
+    ['an item', ItemUpdate],
+  ])('archives %s, or brings it back, by an update', (_what, schema) => {
+    expect(schema.parse({ status: 'archived' })).toEqual({
+      status: 'archived',
+    });
+    expect(schema.parse({ status: 'active' })).toEqual({ status: 'active' });
+    expect(schema.safeParse({ status: 'deleted' }).success).toBe(false);
+  });
+
+  it('creates a record active, never archived', () => {
+    const account = { name: 'Cash', type: 'bank', status: 'archived' };
+    expect(AccountCreate.safeParse(account).success).toBe(false);
+    expect(
+      ContactCreate.safeParse({ ...newContact, status: 'active' }).success,
+    ).toBe(false);
   });
 });
 

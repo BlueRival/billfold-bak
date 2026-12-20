@@ -1,0 +1,16 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "tenant_id": "company-1",
+      "name": "Corner Shop",
+      "home_currency": "EUR",
+      "country_code": "IE",
+      "fiscal_year_start_month": 1,
+      "fiscal_year_start_day": 1
+    }
+  }
+}

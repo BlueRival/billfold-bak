@@ -63,7 +63,11 @@ describe('checkConnector', () => {
       {
         account: entry('account'),
         invoice: entry('invoice'),
+        credit_note: entry('credit_note'),
+        payment: entry('payment'),
         bill: entry('bill'),
+        vendor_credit: entry('vendor_credit'),
+        bill_payment: entry('bill_payment'),
         ledger_line: entry('ledger_line'),
         contact: entry('contact', { optimisticConcurrency: true }),
       },
@@ -72,8 +76,12 @@ describe('checkConnector', () => {
         objects: {
           account: LIST,
           invoice: LIST,
+          credit_note: LIST,
+          payment: LIST,
           bill: LIST,
-          contact: { update: refuse },
+          vendor_credit: LIST,
+          bill_payment: LIST,
+          contact: { ...LIST, update: refuse },
         },
       },
       {
@@ -154,6 +162,38 @@ describe('checkConnector', () => {
     ]);
   });
 
+  it('finds a case that names a field that does not exist', () => {
+    const cases = [
+      { when: { status: 'active' }, fields: { name: READ } },
+      { when: { colour: 'red' }, fields: { size: READ } },
+    ];
+    const account = entry('account', { cases });
+    expect(
+      pathsOf(adapter({ account }, { objects: { account: LIST } })),
+    ).toEqual([
+      'adapters.0.capabilities.objects.account.cases.1.when.colour',
+      'adapters.0.capabilities.objects.account.cases.1.fields.size',
+    ]);
+  });
+
+  it('finds a field that goes with one that is not beside it', () => {
+    const { fields } = entry('invoice');
+    const pair = { ...READ, excludes: ['lines.amount', 'memo'] };
+    const invoice = entry('invoice', {
+      fields: {
+        ...fields,
+        'lines.itemId': pair,
+        memo: { ...READ, needs: ['size'] },
+      },
+    });
+    expect(
+      pathsOf(adapter({ invoice }, { objects: { invoice: LIST } })),
+    ).toEqual([
+      'adapters.0.capabilities.objects.invoice.fields.memo.needs.0',
+      'adapters.0.capabilities.objects.invoice.fields.lines.itemId.excludes.1',
+    ]);
+  });
+
   it('finds a check of versions where nothing can be updated', () => {
     const account = entry('account', { optimisticConcurrency: true });
     expect(
@@ -173,7 +213,67 @@ describe('checkConnector', () => {
     const handlers = { account: LIST, bill: LIST };
     expect(pathsOf(adapter(objects, { objects: handlers }, reports))).toEqual([
       'adapters.0.capabilities.reports.balance_sheet',
+      ...Array.from(
+        { length: 4 },
+        () => 'adapters.0.capabilities.reports.aged_receivables',
+      ),
+      ...Array.from(
+        { length: 3 },
+        () => 'adapters.0.capabilities.reports.aged_payables',
+      ),
+    ]);
+  });
+
+  it('needs only the chart for a report the vendor computes, and a handler for any other basis', () => {
+    const objects = {
+      account: entry('account'),
+      ledger_line: entry('ledger_line'),
+    };
+    const reports = {
+      balance_sheet: { basis: ['accrual', 'cash'] },
+      trial_balance: { basis: ['cash'] },
+    } as const;
+    const vendor = adapter(
+      objects,
+      {
+        objects: { account: LIST },
+        ledger: LIST,
+        reports: { balance_sheet: refuse },
+      },
+      reports,
+    );
+    expect(pathsOf(vendor)).toEqual([
+      'adapters.0.capabilities.reports.trial_balance.basis.0',
+    ]);
+  });
+
+  it('needs only the contact list for an aged report the vendor computes', () => {
+    const reports = { aged_receivables: ACCRUAL, aged_payables: ACCRUAL };
+    const vendor = adapter(
+      { contact: entry('contact') },
+      {
+        objects: { contact: LIST },
+        reports: { aged_receivables: refuse, aged_payables: refuse },
+      },
+      reports,
+    );
+    const noContacts = adapter(
+      {},
+      { reports: { aged_receivables: refuse } },
+      { aged_receivables: ACCRUAL },
+    );
+    expect(pathsOf(vendor)).toEqual([]);
+    expect(pathsOf(noContacts)).toEqual([
       'adapters.0.capabilities.reports.aged_receivables',
     ]);
+  });
+
+  it('finds a handler for a report that is not listed', () => {
+    const objects = { account: entry('account') };
+    const unlisted = adapter(objects, {
+      objects: { account: LIST },
+      reports: { profit_and_loss: refuse },
+    });
+    expect(pathsOf(unlisted)).toEqual(['adapters.0.reports.profit_and_loss']);
   });
 });

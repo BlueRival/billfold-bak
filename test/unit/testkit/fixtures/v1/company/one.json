@@ -1,0 +1,5 @@
+{
+  "source": "sandbox 2026-12-19",
+  "operation": "get",
+  "response": { "status": 200, "headers": {}, "body": { "Id": "1" } }
+}

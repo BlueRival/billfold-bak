@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CurrencyCode, RemoteId } from './primitives';
-import { SetupMeta } from './shared';
+import { SetupChange, SetupMeta } from './shared';
 
 export const AccountType = z.enum([
   'bank',
@@ -70,7 +70,7 @@ export const AccountCreate = z.strictObject(AccountFields).readonly();
 export type AccountCreate = z.infer<typeof AccountCreate>;
 
 export const AccountUpdate = z
-  .strictObject(AccountFields)
+  .strictObject({ ...AccountFields, ...SetupChange })
   .exactPartial()
   .readonly();
 export type AccountUpdate = z.infer<typeof AccountUpdate>;

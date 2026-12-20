@@ -34,7 +34,13 @@ const Sums = z.object({
   amount: z.number().default(0),
   taxMode: z.string().default('exclusive'),
   lines: z
-    .array(z.object({ amount: z.number(), taxAmount: z.number().default(0) }))
+    .array(
+      z.object({
+        amount: z.number(),
+        taxAmount: z.number().default(0),
+        itemId: z.string().optional(),
+      }),
+    )
     .default([]),
   allocations: z
     .array(z.object({ documentId: z.string(), amount: z.number() }))
@@ -51,6 +57,12 @@ const add = (numbers: readonly number[]): number =>
 export const allocationsOf = (
   fields: Row,
 ): z.infer<typeof Sums>['allocations'] => Sums.parse(fields).allocations;
+
+/** The items that the lines of a document name. */
+export const itemsOf = (fields: Row): readonly string[] =>
+  Sums.parse(fields).lines.flatMap(({ itemId }) =>
+    itemId === undefined ? [] : [itemId],
+  );
 
 /** What a document comes to, or a payment. */
 function totalsOf({ type, fields }: Kept) {
