@@ -22,16 +22,31 @@ export const BUCKETS: readonly AgingBucket[] = [
   { fromDays: 91 },
 ];
 
-/** What an aged report is made from. */
-export interface AgingSource {
+/** What every aged report is laid out with. */
+interface Layout {
   readonly kind: AgedReport['kind'];
   readonly asOf: LocalDate;
   /** The company's home currency. */
   readonly currency: CurrencyCode;
-  /** Invoices for receivables, bills for payables. A bill has the same type as an invoice. */
-  readonly documents: readonly Invoice[];
   /** The name of each contact. */
   readonly names: ReadonlyMap<RemoteId, string>;
+}
+
+/** What an aged report is computed from. */
+export interface AgingSource extends Layout {
+  /** Invoices for receivables, bills for payables. A bill has the same type as an invoice. */
+  readonly documents: readonly Invoice[];
+}
+
+/** What a vendor gives for one contact: one amount for each of the buckets. */
+export interface GivenAging {
+  readonly contactId: RemoteId;
+  readonly amounts: readonly MinorAmount[];
+}
+
+/** An aged report that a vendor made. */
+export interface GivenAgingSource extends Layout {
+  readonly contacts: readonly GivenAging[];
 }
 
 interface Aged {
@@ -136,10 +151,12 @@ function contactsOf(
  */
 export function agedReport(source: AgingSource): Result<AgedReport> {
   const aged = ageAll(source);
-  if (!aged.ok) {
-    return aged;
-  }
-  const contacts = contactsOf(aged.value, source.names);
+  return aged.ok ? layout(source, aged.value) : aged;
+}
+
+/** The report, with rows named and in name order, and totals added up. */
+function layout(source: Layout, aged: readonly Aged[]): Result<AgedReport> {
+  const contacts = contactsOf(aged, source.names);
   if (!contacts.ok) {
     return contacts;
   }
@@ -149,6 +166,27 @@ export function agedReport(source: AgingSource): Result<AgedReport> {
     asOf: source.asOf,
     buckets: BUCKETS,
     contacts: contacts.value,
-    totals: sumBy(aged.value),
+    totals: sumBy(aged),
   });
+}
+
+/**
+ * The aged report a vendor made, laid out like a computed one. Contacts with nothing owed are left
+ * out. Another number of buckets, or two rows for one contact, is refused.
+ */
+export function agedFromVendor(source: GivenAgingSource): Result<AgedReport> {
+  const { contacts } = source;
+  const fits = contacts.every(
+    ({ amounts }) => amounts.length === BUCKETS.length,
+  );
+  const unique = new Set(contacts.map(({ contactId }) => contactId));
+  if (!fits || unique.size !== contacts.length) {
+    return err(createError('response_invalid'));
+  }
+  const aged = contacts.flatMap(({ contactId, amounts }) =>
+    amounts.flatMap((amount, bucket) =>
+      amount === 0 ? [] : [{ contactId, bucket, amount }],
+    ),
+  );
+  return layout(source, aged);
 }

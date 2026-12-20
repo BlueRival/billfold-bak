@@ -167,7 +167,8 @@ export interface LedgerHandler {
   list(ctx: CallContext, query: LedgerQuery): Promise<Result<Page<LedgerLine>>>;
 }
 
-export type NativeReportKind = 'trial_balance' | 'profit_and_loss' | 'balance_sheet';
+export type NativeReportKind =
+  'trial_balance' | 'profit_and_loss' | 'balance_sheet' | 'aged_receivables' | 'aged_payables';
 
 export interface InFiscalYear {
   readonly fiscalYearStart: LocalDate;
@@ -177,6 +178,8 @@ export interface NativeRequests {
   readonly trial_balance: ReportRequestOf<'trial_balance'> & InFiscalYear;
   readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
   readonly balance_sheet: ReportRequestOf<'balance_sheet'> & InFiscalYear;
+  readonly aged_receivables: ReportRequestOf<'aged_receivables'>;
+  readonly aged_payables: ReportRequestOf<'aged_payables'>;
 }
 
 export type ReportHandlers = {
@@ -192,6 +195,11 @@ export type ReportHandlers = {
 // A balance is in home currency minor units, positive for a debit. The two earnings are positive for a profit. Each
 // account appears at most once and is an account of the chart. Totals the vendor states are not passed: core adds up
 // the balances, so the totals always match the rows. An account the vendor leaves out has no balance.
+// - aged_receivables and aged_payables: { contacts: { contactId, amounts }[] }, what each contact owes or is owed on
+//   asOf, with one amount per default bucket (not yet due, 1-30, 31-60, 61-90 and over 90 days past due), in home
+//   currency minor units. Each contact appears at most once and is a contact of the contact list; core names the rows
+//   from it and leaves out a contact whose amounts are all zero. A vendor whose buckets differ from the default ones
+//   has no handler: the handler refuses an answer whose buckets it does not recognise with `response_invalid`.
 ```
 
 Rules for handlers:
@@ -295,7 +303,7 @@ contract suite runs it, so a faulty connector does not ship, and hosts do not pa
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
 - a report is declared with neither a handler nor the data core needs to compute it (ledger handler and account list for
-  statements; invoice or bill list, and contact list, for aging). A report with a handler needs only the account list;
+  statements; invoice or bill list, and contact list, for aging). A statement with a handler needs only the account list, and an aged report with a handler only the contact list;
 - a report lists a basis other than `accrual` and has no handler, since core computes accrual only;
 - an adapter has a report handler for a report its capabilities do not list;
 - `optimisticConcurrency` is true for an object with no `update`.

@@ -14,13 +14,14 @@ import { createReports } from '../../../src/runtime/reports';
 import type { NativeReader, ReportSources } from '../../../src/runtime/reports';
 import { accounts, company, day, id, lines } from '../reports/books';
 
+const ACCRUAL = { basis: ['accrual'], anyDay: true } as const;
 const ALL = {
-  trial_balance: { basis: ['accrual'] },
-  profit_and_loss: { basis: ['accrual', 'cash'] },
-  balance_sheet: { basis: ['accrual'] },
-  general_ledger: { basis: ['accrual'] },
-  aged_receivables: { basis: ['accrual'] },
-  aged_payables: { basis: ['accrual'] },
+  trial_balance: ACCRUAL,
+  profit_and_loss: { basis: ['accrual', 'cash'], anyDay: true },
+  balance_sheet: ACCRUAL,
+  general_ledger: ACCRUAL,
+  aged_receivables: ACCRUAL,
+  aged_payables: ACCRUAL,
 } as const;
 
 const capabilities = (reports: Capabilities['reports']): Capabilities => ({
@@ -100,8 +101,22 @@ const listed =
 const none = async () => await Promise.resolve(ok(undefined));
 
 function nativeFor(setup: Setup, asked: Recorder): NativeReader {
-  const { trial_balance, profit_and_loss, balance_sheet } = setup.native ?? {};
+  const {
+    trial_balance,
+    profit_and_loss,
+    balance_sheet,
+    aged_receivables,
+    aged_payables,
+  } = setup.native ?? {};
   return {
+    aged_receivables: async request => {
+      asked.native(`aged_receivables:${request.asOf}`);
+      return await (aged_receivables ?? none)(request);
+    },
+    aged_payables: async request => {
+      asked.native(`aged_payables:${request.asOf}`);
+      return await (aged_payables ?? none)(request);
+    },
     trial_balance: async request => {
       asked.native(`trial_balance:${request.basis}:${request.fiscalYearStart}`);
       return await (trial_balance ?? none)(request);
@@ -379,7 +394,7 @@ const given =
   async () =>
     await Promise.resolve(ok(value));
 
-const native: NativeReader = {
+const native: Partial<NativeReader> = {
   trial_balance: given({ balances: vendorBalances(until(day('2026-12-31'))) }),
   profit_and_loss: given({
     balances: vendorBalances(within(day('2026-07-01'), day('2026-12-31'))),
@@ -466,6 +481,80 @@ describe('the reports a vendor computes', () => {
     );
     expect(codeOf(await twice.reports.trialBalance(trial))).toBe(
       'response_invalid',
+    );
+  });
+
+  it('lays out the aging the vendor gives the same way as what core computes, for any day', async () => {
+    const today = { asOf: '2026-12-31' };
+    const computed = reportsFor();
+    const read = reportsFor({
+      native: {
+        aged_receivables: given({
+          contacts: [
+            { contactId: id('bob'), amounts: [0, 0, 0, 0, 0] },
+            { contactId: id('ada'), amounts: [0, 700, 0, 0, 0] },
+          ],
+        }),
+      },
+    });
+    expect(await read.reports.agedReceivables(today)).toEqual(
+      await computed.reports.agedReceivables(today),
+    );
+    const earlier = await read.reports.agedReceivables({ asOf: '2026-06-30' });
+    expect(earlier.ok && earlier.value.asOf).toBe('2026-06-30');
+    expect(read.asked.native).toEqual([
+      'aged_receivables:2026-12-31',
+      'aged_receivables:2026-06-30',
+    ]);
+    expect(read.asked.lists).toEqual(['contacts:true', 'contacts:true']);
+  });
+
+  it('refuses aging for a contact not in the list, two rows for one contact, or other buckets', async () => {
+    const today = { asOf: '2026-12-31' };
+    const ada = { contactId: id('ada'), amounts: [0, 1, 0, 0, 0] };
+    const cases = [
+      [{ contactId: id('nobody'), amounts: [1, 0, 0, 0, 0] }],
+      [ada, ada],
+      [{ contactId: id('ada'), amounts: [1, 2, 3] }],
+    ];
+    const codes = await Promise.all(
+      cases.map(async contacts =>
+        codeOf(
+          await reportsFor({
+            native: { aged_payables: given({ contacts }) },
+          }).reports.agedPayables(today),
+        ),
+      ),
+    );
+    expect(codes).toEqual([
+      'response_invalid',
+      'response_invalid',
+      'response_invalid',
+    ]);
+  });
+
+  it('gives back the failure of the vendor, the company or the contacts when the vendor ages', async () => {
+    const today = { asOf: '2026-06-30' };
+    const aging = { aged_receivables: given({ contacts: [] }) };
+    const refused = reportsFor({
+      native: {
+        aged_receivables: async () =>
+          await Promise.resolve(err(createError('rate_limited'))),
+      },
+    });
+    const noCompany = reportsFor({
+      native: aging,
+      company: err(createError('auth_required')),
+    });
+    const noContacts = reportsFor({ native: aging, fail: 'contacts' });
+    expect(codeOf(await refused.reports.agedReceivables(today))).toBe(
+      'rate_limited',
+    );
+    expect(codeOf(await noCompany.reports.agedReceivables(today))).toBe(
+      'auth_required',
+    );
+    expect(codeOf(await noContacts.reports.agedReceivables(today))).toBe(
+      'unavailable',
     );
   });
 

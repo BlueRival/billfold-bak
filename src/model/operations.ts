@@ -143,7 +143,11 @@ export const ObjectCapabilities = z
 export type ObjectCapabilities = z.infer<typeof ObjectCapabilities>;
 
 export const ReportCapabilities = z
-  .strictObject({ basis: z.array(ReportBasis).readonly() })
+  .strictObject({
+    basis: z.array(ReportBasis).readonly(),
+    /** `false` when the report is made for today only. */
+    anyDay: z.boolean(),
+  })
   .readonly();
 export type ReportCapabilities = z.infer<typeof ReportCapabilities>;
 

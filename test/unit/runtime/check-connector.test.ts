@@ -234,6 +234,27 @@ describe('checkConnector', () => {
     ]);
   });
 
+  it('needs only the contact list for an aged report the vendor computes', () => {
+    const reports = { aged_receivables: ACCRUAL, aged_payables: ACCRUAL };
+    const vendor = adapter(
+      { contact: entry('contact') },
+      {
+        objects: { contact: LIST },
+        reports: { aged_receivables: refuse, aged_payables: refuse },
+      },
+      reports,
+    );
+    const noContacts = adapter(
+      {},
+      { reports: { aged_receivables: refuse } },
+      { aged_receivables: ACCRUAL },
+    );
+    expect(pathsOf(vendor)).toEqual([]);
+    expect(pathsOf(noContacts)).toEqual([
+      'adapters.0.capabilities.reports.aged_receivables',
+    ]);
+  });
+
   it('finds a handler for a report that is not listed', () => {
     const objects = { account: entry('account') };
     const unlisted = adapter(objects, {

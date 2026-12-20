@@ -267,7 +267,9 @@ source made it. The host does not choose and is not told.
 Core uses the native source when the adapter has a handler for the report, for every basis the adapter lists for it.
 Without a handler, core computes, on the accrual basis only. So cash basis is in `capabilities()` only where it is
 native, and `checkConnector` finds a listed basis other than accrual that no handler serves. Native handlers exist for
-the trial balance, the profit and loss and the balance sheet. The general ledger and aging are always computed.
+the trial balance, the profit and loss, the balance sheet and the two aged reports. The general ledger is always
+computed. An aged report from a handler is laid out by core the same way as a computed one: the default buckets, a row
+per contact named from the contact list, in name order, and totals that core adds up.
 
 Computation rules:
 
@@ -278,9 +280,10 @@ Computation rules:
   years before the one containing `asOf`) and current year earnings, using the company's fiscal year start.
 - General ledger: per account, opening balance before `from`, lines in range, closing balance.
 - Aging: from open invoices (receivables) or bills (payables), their due dates and their contacts' names, as of today
-  only in version 1. Today is the date in the company's time zone, or in UTC when the company has none or one the
-  runtime does not know. Another day gives `unsupported`, because a document gives only its current balance. Historical
-  aging needs payment history and comes later.
+  only. Today is the date in the company's time zone, or in UTC when the company has none or one the runtime does not
+  know. Another day gives `unsupported`, because a document gives only its current balance. An aged report with a
+  handler is made for any day. `capabilities().reports[kind].anyDay` says which: core sets it, false for an aged report
+  without a handler and true for every other report.
 - A report that needs all history (trial balance, balance sheet, the opening balances of the general ledger) reads the
   ledger from 1900-01-01. QuickBooks Online accepts that date (sandbox, 2026-12-19). If a vendor refuses or slows down
   on dates that old, `Capabilities` gets a generic earliest ledger date, decided in this spec first.

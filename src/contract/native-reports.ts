@@ -37,11 +37,28 @@ export const NativeBalanceSheet = z
   .readonly();
 export type NativeBalanceSheet = z.infer<typeof NativeBalanceSheet>;
 
+/** What one contact owes or is owed, with one amount for each of the default aging buckets. */
+export const NativeAgedContact = z
+  .strictObject({
+    contactId: RemoteId,
+    amounts: z.array(MinorAmount).readonly(),
+  })
+  .readonly();
+export type NativeAgedContact = z.infer<typeof NativeAgedContact>;
+
+/** An aged report: each contact that owes or is owed something on the day. */
+export const NativeAging = z
+  .strictObject({ contacts: z.array(NativeAgedContact).readonly() })
+  .readonly();
+export type NativeAging = z.infer<typeof NativeAging>;
+
 /** The reports a connector can read from its vendor. Core computes the others. */
 export const NativeReportKind = ReportKind.extract([
   'trial_balance',
   'profit_and_loss',
   'balance_sheet',
+  'aged_receivables',
+  'aged_payables',
 ]);
 export type NativeReportKind = z.infer<typeof NativeReportKind>;
 
@@ -50,6 +67,8 @@ export const NATIVE_REPORT = {
   trial_balance: NativeBalances,
   profit_and_loss: NativeBalances,
   balance_sheet: NativeBalanceSheet,
+  aged_receivables: NativeAging,
+  aged_payables: NativeAging,
 } as const satisfies Record<NativeReportKind, z.ZodType>;
 
 export type NativeReportOf<K extends NativeReportKind> = z.infer<
@@ -72,6 +91,8 @@ export interface NativeRequests {
   readonly trial_balance: ReportRequestOf<'trial_balance'> & InFiscalYear;
   readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
   readonly balance_sheet: ReportRequestOf<'balance_sheet'> & InFiscalYear;
+  readonly aged_receivables: ReportRequestOf<'aged_receivables'>;
+  readonly aged_payables: ReportRequestOf<'aged_payables'>;
 }
 
 /**

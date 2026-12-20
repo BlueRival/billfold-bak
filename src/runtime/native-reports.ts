@@ -46,7 +46,13 @@ async function readNative<T, I, R>(
   });
 }
 
-export function createNativeReader(caller: Caller): NativeReader {
+type Statements = Pick<
+  NativeReader,
+  'trial_balance' | 'profit_and_loss' | 'balance_sheet'
+>;
+
+/** The statements, as the vendor makes them. */
+function statementsOf(caller: Caller): Statements {
   return {
     trial_balance: async request =>
       await readNative(caller, {
@@ -70,4 +76,30 @@ export function createNativeReader(caller: Caller): NativeReader {
         pick: adapter => adapter.reports?.balance_sheet,
       }),
   };
+}
+
+type Agings = Pick<NativeReader, 'aged_receivables' | 'aged_payables'>;
+
+/** The aged reports, as the vendor makes them. */
+function agingsOf(caller: Caller): Agings {
+  return {
+    aged_receivables: async request =>
+      await readNative(caller, {
+        operation: 'report.aged_receivables',
+        schema: NATIVE_REPORT.aged_receivables,
+        request,
+        pick: adapter => adapter.reports?.aged_receivables,
+      }),
+    aged_payables: async request =>
+      await readNative(caller, {
+        operation: 'report.aged_payables',
+        schema: NATIVE_REPORT.aged_payables,
+        request,
+        pick: adapter => adapter.reports?.aged_payables,
+      }),
+  };
+}
+
+export function createNativeReader(caller: Caller): NativeReader {
+  return { ...statementsOf(caller), ...agingsOf(caller) };
 }

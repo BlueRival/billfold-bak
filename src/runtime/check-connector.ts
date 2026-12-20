@@ -1,14 +1,13 @@
 import { z } from 'zod';
 import { ConnectorManifest } from '../contract/connector';
 import type { Adapter, Connector } from '../contract/connector';
-import { NativeReportKind } from '../contract/native-reports';
 import { listFields } from '../model/fields';
 import { ObjectType } from '../model/operations';
 import type { ObjectCapabilities } from '../model/operations';
 import { ConfigField } from '../model/options';
 import type { Options } from '../model/options';
 import { ReportKind } from '../model/reports';
-import { operationsOf } from './capabilities';
+import { isNative, operationsOf } from './capabilities';
 import type { Issue } from './enforce';
 
 type Faults = readonly Issue[];
@@ -25,7 +24,14 @@ const REPORT_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
 };
 
 /** What core needs to lay out a report that the vendor computes. */
-const NATIVE_NEEDS: readonly ObjectType[] = ['account'];
+const NATIVE_NEEDS: Readonly<Record<ReportKind, readonly ObjectType[]>> = {
+  trial_balance: ['account'],
+  profit_and_loss: ['account'],
+  balance_sheet: ['account'],
+  general_ledger: ['account'],
+  aged_receivables: ['contact'],
+  aged_payables: ['contact'],
+};
 
 const within = (parent: string, faults: Faults): Faults =>
   faults.map(({ path, message }) => ({
@@ -139,19 +145,13 @@ function checkObject(adapter: Adapter, type: ObjectType): Faults {
   ];
 }
 
-/** Whether the adapter reads the report from its vendor. */
-function isNative(adapter: Adapter, kind: ReportKind): boolean {
-  const native = NativeReportKind.safeParse(kind);
-  return native.success && adapter.reports?.[native.data] !== undefined;
-}
-
 function checkReport(adapter: Adapter, kind: ReportKind): Faults {
   const listed = adapter.capabilities.reports[kind];
   if (listed === undefined) {
     return [];
   }
   const native = isNative(adapter, kind);
-  const needs = native ? NATIVE_NEEDS : REPORT_NEEDS[kind];
+  const needs = native ? NATIVE_NEEDS[kind] : REPORT_NEEDS[kind];
   const computedOnly = listed.basis.flatMap((basis, index) =>
     native || basis === 'accrual'
       ? []

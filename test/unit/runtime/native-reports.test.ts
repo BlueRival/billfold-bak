@@ -91,6 +91,32 @@ describe('the reports an adapter reads from its vendor', () => {
     expect(sheet.ok && sheet.value?.currentYearEarnings).toBe(2);
   });
 
+  it('reads the aged reports, checked', async () => {
+    const asked: object[] = [];
+    const { native } = setup({
+      aged_receivables: async (_ctx, request) => {
+        asked.push(request);
+        return await Promise.resolve(
+          ok({ contacts: [{ contactId: bank, amounts: [1, 2, 3, 4, 5] }] }),
+        );
+      },
+      aged_payables: async () =>
+        await Promise.resolve(
+          ok({ contacts: [{ contactId: bank, amounts: [0.5] }] }),
+        ),
+    });
+    const request = { kind: 'aged_receivables', asOf: end } as const;
+    expect(await native.aged_receivables(request)).toEqual(
+      ok({ contacts: [{ contactId: 'bank', amounts: [1, 2, 3, 4, 5] }] }),
+    );
+    expect(asked).toEqual([request]);
+    const payables = await native.aged_payables({
+      kind: 'aged_payables',
+      asOf: end,
+    });
+    expect(payables.ok || payables.error.code).toBe('response_invalid');
+  });
+
   it('refuses an answer that does not fit the schema, and logs where', async () => {
     const { native, logger } = setup({
       trial_balance: async () =>
