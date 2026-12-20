@@ -33,6 +33,14 @@ Default limits below are starting values in each adapter. The `limits` argument 
   the filter compares. `>=` with the shown time leaves the account out; `=` and `>=` half a second earlier find it.
   Customer, Vendor, Item, Invoice, Bill, JournalEntry and Payment are found by `>=` with their shown time. Every list
   asks from one second before `modifiedSince` and drops the records shown as changed before it.
+- Payments used for journal entries (decided on #7): a Payment or BillPayment line can link a JournalEntry. Settled by
+  sandbox calls on 2026-12-20: the line's Amount is positive whichever way the entry moved the balance (a payment of 30
+  for an entry charging the customer 50 and one crediting 20 left nothing unapplied). So the connector reads the linked
+  entries (`select * from JournalEntry where Id in (...)`) and their accounts, and signs each allocation by the net of
+  the entry's lines for that contact on Accounts Receivable (debit adds) or Accounts Payable (credit adds). An entry
+  that cannot be read, or whose net for the contact is zero, makes the record `response_invalid`.
+- Unsettled: how many values an `IN` list may hold; the query page states no limit. The connector asks for 100 ids at
+  a time.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
   computed cross-check.
