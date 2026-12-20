@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { createError } from '../../src/model/errors';
 import { CurrencyCode } from '../../src/model/primitives';
 import { err, ok } from '../../src/model/result';
-import { fullBooks } from '../fake/connectors';
+import { allocatedOnCreate, fullBooks } from '../fake/connectors';
 import {
   faultsOf,
   records,
@@ -15,6 +15,8 @@ import {
 import type { Break } from '../fake/breaks';
 
 beforeAll(warmUp);
+
+const inUse = err(createError('rejected', { reason: 'record_in_use' }));
 
 // Each break makes the books wrong in one way. The suite must find it.
 test.each<readonly [string, Break, string]>([
@@ -143,6 +145,24 @@ test.each<readonly [string, Break, string]>([
     'item.update: It must work, and it gives unavailable.',
   ],
   [
+    'a refusal to change a record that is not in use',
+    ({ items }) => ({
+      items: records(items, {
+        update: async () => await Promise.resolve(inUse),
+      }),
+    }),
+    'item.update: It must work, and it gives rejected.',
+  ],
+  [
+    'a type of which no record can be changed',
+    ({ creditNotes }) => ({
+      creditNotes: records(creditNotes, {
+        update: async () => await Promise.resolve(inUse),
+      }),
+    }),
+    'credit_note.update: Every record was refused as in use, so no update was checked.',
+  ],
+  [
     'a record that cannot be deleted',
     ({ items }) => ({ items: records(items, { delete: failed }) }),
     'item.delete: It must work, and it gives unavailable.',
@@ -209,13 +229,27 @@ test.each<readonly [string, Break, string]>([
 });
 
 test('takes a refusal to archive a record in use as a right answer', async () => {
-  const inUse = err(createError('rejected', { reason: 'record_in_use' }));
   const faults = await faultsOf(fullBooks, ({ contacts }) => ({
     contacts: records(contacts, {
       update: async (id, changes, options) =>
         changes.status === undefined
           ? await contacts.update(id, changes, options)
           : await Promise.resolve(inUse),
+    }),
+  }));
+  expect(faults).toEqual([]);
+});
+
+test('takes a refusal to change a record that has been used as a right answer', async () => {
+  // A system that locks a credit once it is used, and so lets its allocations be written only on create.
+  const faults = await faultsOf(allocatedOnCreate, books => ({
+    creditNotes: records(books.creditNotes, {
+      update: async (id, changes, options) => {
+        const there = await books.creditNotes.get(id);
+        return there.ok && there.value.allocations.length > 0
+          ? inUse
+          : await books.creditNotes.update(id, changes, options);
+      },
     }),
   }));
   expect(faults).toEqual([]);

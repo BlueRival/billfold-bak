@@ -4,6 +4,7 @@ import type {
   FieldCapability,
   ObjectCapabilities,
 } from '../../model/operations';
+import type { Result } from '../../model/result';
 import { tableFor } from '../../runtime/enforce';
 import type { Issue, Write } from '../../runtime/enforce';
 import {
@@ -18,6 +19,10 @@ import type { Place } from '../../runtime/places';
 /** A record of any type. */
 export type Fields = Readonly<Record<string, JsonValue>>;
 export const Fields = z.record(z.string(), z.json()).readonly();
+
+/** Whether a change was refused because the record is in use. */
+export const isInUse = (answer: Result<Fields>): boolean =>
+  !answer.ok && answer.error.reason === 'record_in_use';
 
 /** A record without the fields that are undefined, at any depth. */
 export const toFields = (record: object): Fields =>
