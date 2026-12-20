@@ -229,6 +229,20 @@ Default limits below are starting values in each adapter. The `limits` argument 
     deleted payments are listed.
   - `exchangeRate` is `1 / CurrencyRate`, as for documents. `BankAmount` is not read.
   - `memo`, `createdAt` and `version` are not read.
+  - Writes (#113): `PUT Payments` creates a posted payment; "Payments cannot be modified, only created and
+    deleted". Void is `POST Payments/{id}` with `{"Status":"DELETED"}`, after a read so an unknown id answers
+    `not_found`. There is no update and no delete.
+  - A new payment pays one document with its whole amount: `allocations` has `maxItems: 1` and
+    `allocations.amount` `equals: 'amount'`. `accountId` is required: without it Xero answers "You must specify an
+    Account code or Account ID for the payment" (sandbox, 2026-12-20). `Reference` holds 4000 characters: 5,000 were
+    refused with "The payment reference cannot be more than 4000 characters long" (sandbox, 2026-12-20).
+  - Xero takes the contact and the currency from the document, so the create first reads the document from
+    `Invoices/{id}`. A document of the other type counts as missing. A missing document is `rejected` (`other`) at
+    `allocations.0.documentId`; another contact is `rejected` at `contactId`; another currency at `currency`; an
+    amount over `AmountDue` is `rejected` (`over_allocated`) at `allocations.0.amount`. Xero refuses an amount over
+    the outstanding amount with a validation error (sandbox, 2026-12-20), which the read turns into the unified
+    reason. Nothing is sent until these pass.
+  - Deleting a deleted payment is a validation error, `rejected` (sandbox, 2026-12-20).
 - Manual journals (journal entry), decided 2026-12-20:
   - Read from `ManualJournals` with paging, which returns every line of each journal.
   - `DRAFT` is draft, `POSTED` posted and `VOIDED` void. `DELETED` ("A Deleted Draft ManualJournal") is left out;
