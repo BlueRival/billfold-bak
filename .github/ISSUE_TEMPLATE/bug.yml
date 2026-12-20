@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in Billfold or one of its connectors does not work as its documentation says.
+type: Bug
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The version of the billfold package and of the connector package, and the Node.js version.
+      placeholder: billfold 0.1.0, @billfold/xero 0.1.0, Node.js 26.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What goes wrong
+      description: What you called, what you expected, and what happened instead, with the error code if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest code that shows the fault. Leave out every access token, client secret and customer record.
+      render: ts
+  - type: markdown
+    attributes:
+      value: A vulnerability is never reported here. Use the private report in SECURITY.md.
