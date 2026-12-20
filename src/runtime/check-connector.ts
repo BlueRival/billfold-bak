@@ -69,6 +69,22 @@ function checkFields(type: ObjectType, fields: Entry['fields']): Faults {
   ];
 }
 
+/** The fields a case names that the record does not have. */
+function checkCases(type: ObjectType, cases: Entry['cases']): Faults {
+  const all = listFields(type);
+  return (cases ?? []).flatMap(({ when, fields }, index) =>
+    [
+      ...Object.keys(when).map(name => `when.${name}`),
+      ...Object.keys(fields).map(name => `fields.${name}`),
+    ]
+      .filter(path => !all.includes(path.slice(path.indexOf('.') + 1)))
+      .map(path => ({
+        path: `cases.${String(index)}.${path}`,
+        message: 'The record has no such field.',
+      })),
+  );
+}
+
 function checkObject(adapter: Adapter, type: ObjectType): Faults {
   const entry = adapter.capabilities.objects[type];
   const operations = operationsOf(adapter, type);
@@ -84,6 +100,7 @@ function checkObject(adapter: Adapter, type: ObjectType): Faults {
     entry.optimisticConcurrency && !operations.includes('update');
   return [
     ...within('fields', checkFields(type, entry.fields)),
+    ...checkCases(type, entry.cases),
     ...(isUnused
       ? [{ path: 'optimisticConcurrency', message: 'There is no update.' }]
       : []),

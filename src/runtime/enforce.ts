@@ -6,6 +6,7 @@ import type { Place } from './places';
 
 export type Issue = NonNullable<BillfoldError['issues']>[number];
 export type Write = 'create' | 'update';
+type Fields = Readonly<Record<string, JsonValue>>;
 
 interface Table {
   readonly can: ObjectCapabilities;
@@ -81,13 +82,32 @@ function checkPlace(
   return { isKnown: true, issues: checkValue(place, field) };
 }
 
+/** The table of one record: the fields of each case it matches replace those of the object. */
+export function tableFor<
+  T extends Pick<ObjectCapabilities, 'fields' | 'cases'>,
+>(can: T, record: Fields): T {
+  const matched = (can.cases ?? []).filter(({ when }) =>
+    Object.entries(when).every(([name, value]) => record[name] === value),
+  );
+  return matched.length === 0
+    ? can
+    : {
+        ...can,
+        fields: Object.fromEntries(
+          [can.fields, ...matched.map(one => one.fields)].flatMap(one =>
+            Object.entries(one),
+          ),
+        ),
+      };
+}
+
 /** Finds each part of a record that this connection cannot write. */
 export function findUnsupported(
-  record: JsonValue,
+  record: Fields,
   can: ObjectCapabilities,
   write: Write,
 ): readonly Issue[] {
-  const table = { can, write };
+  const table = { can: tableFor(can, record), write };
   const issues: Issue[] = [];
   const places: Place[] = [{ value: record, field: '', path: '' }];
   // The list grows while it is walked, until every part has had its turn.

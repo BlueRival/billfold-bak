@@ -17,6 +17,7 @@ export {
   DeletedQuery,
   DeletedRecord,
   FieldCapability,
+  FieldCase,
   LedgerQuery,
   ListQuery,
   ObjectCapabilities,

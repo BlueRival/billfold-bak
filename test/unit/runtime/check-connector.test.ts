@@ -154,6 +154,20 @@ describe('checkConnector', () => {
     ]);
   });
 
+  it('finds a case that names a field that does not exist', () => {
+    const cases = [
+      { when: { status: 'active' }, fields: { name: READ } },
+      { when: { colour: 'red' }, fields: { size: READ } },
+    ];
+    const account = entry('account', { cases });
+    expect(
+      pathsOf(adapter({ account }, { objects: { account: LIST } })),
+    ).toEqual([
+      'adapters.0.capabilities.objects.account.cases.1.when.colour',
+      'adapters.0.capabilities.objects.account.cases.1.fields.size',
+    ]);
+  });
+
   it('finds a check of versions where nothing can be updated', () => {
     const account = entry('account', { optimisticConcurrency: true });
     expect(
