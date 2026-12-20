@@ -285,6 +285,13 @@ function seed(books: FakeBooks): FakeSystem['ids'] {
     type: 'service',
     sales: { unitPrice: '10', accountId: income },
   });
+  // The newest item is counted, and the fake refuses a line of it.
+  add('item', {
+    name: 'Stock',
+    type: 'inventory',
+    sales: { unitPrice: '10', accountId: income },
+    quantityOnHand: '5',
+  });
   return {
     bank: account('Checking', 'bank'),
     income,

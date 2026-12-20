@@ -210,12 +210,19 @@ interface Asked {
 
 /**
  * What each line is for: the first names an account and the second an item. A connection that
- * cannot write a line's account takes an item on every line.
+ * cannot write a line's account takes an item on every line. An item that is not counted comes
+ * first, because a counted one brings rules of stock that a sample does not know.
  */
 function targetsOf({ kit, type }: Asked) {
   const { deal } = DOCUMENTS[type];
   const side = deal === 'sales' ? 'sales' : 'purchase';
-  const itemId = kit.find('item', one => one[side] !== undefined)?.['id'];
+  const isSold = (one: Fields) => one[side] !== undefined;
+  const item =
+    kit.find(
+      'item',
+      one => isSold(one) && one['quantityOnHand'] === undefined,
+    ) ?? kit.find('item', isSold);
+  const itemId = item?.['id'];
   const account = { type, field: 'lines.accountId' };
   const isWritten = kit.allowed(account, ['1']).length > 0;
   const { accountId } = booksFor(kit, deal);

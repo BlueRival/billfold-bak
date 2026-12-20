@@ -1,11 +1,11 @@
 import type { Clock } from '../../src/contract/clock';
 import type { RecordType } from '../../src/model/objects';
-import { allocationsOf, balanceOf, isSetup, omit, show } from './rows';
+import { allocationsOf, balanceOf, isSetup, itemsOf, omit, show } from './rows';
 import type { Kept, Row } from './rows';
 
 /** Why the fake accounting system refuses a change, in its own codes. */
 export type Refusal =
-  'MISSING' | 'STALE' | 'SAME_NAME' | 'SAME_NUMBER' | 'TOO_MUCH';
+  'MISSING' | 'STALE' | 'SAME_NAME' | 'SAME_NUMBER' | 'TOO_MUCH' | 'COUNTED';
 
 interface Deleted {
   readonly type: RecordType;
@@ -131,7 +131,9 @@ export class FakeBooks {
   #save(one: Kept): Kept | Refusal {
     const others = this.#kept.filter(({ id }) => id !== one.id);
     const refusal =
-      this.#findSame(one, others) ?? this.#findTooMuch(one, others);
+      this.#findSame(one, others) ??
+      this.#findTooMuch(one, others) ??
+      this.#findCounted(one, others);
     if (refusal !== undefined) {
       return refusal;
     }
@@ -161,5 +163,15 @@ export class FakeBooks {
       return paid === undefined || balanceOf(paid, others) < amount;
     });
     return isTooMuch ? 'TOO_MUCH' : undefined;
+  }
+
+  // Like a system that counts stock from a start date: a line of a counted item is refused.
+  #findCounted({ fields }: Kept, others: readonly Kept[]): Refusal | undefined {
+    const items = itemsOf(fields);
+    const isCounted = others.some(
+      ({ id, fields: item }) =>
+        items.includes(id) && item['quantityOnHand'] !== undefined,
+    );
+    return isCounted ? 'COUNTED' : undefined;
   }
 }
