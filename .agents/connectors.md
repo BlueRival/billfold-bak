@@ -291,6 +291,28 @@ Default limits below are starting values in each adapter. The `limits` argument 
     the BalanceSheet report, and its income and expense rows came to its Current Year Earnings row.
   - It needs `accounting.reports.trialbalance`, `accounting.reports.profitandloss` and `accounting.settings`, not
     `accounting.reports.balancesheet`.
+- Contact writes, decided 2026-12-20 (#98):
+  - Create is `PUT Contacts`. Update is `POST Contacts/{id}`, after a read of the contact: a POST to an id that no
+    contact has creates one (sandbox call: it answered 400 "Contact name cannot be empty"). Both answer the whole
+    contact. Every write sends a new `Idempotency-Key`, so a retry never writes twice; writes are `retrySafe`.
+  - Written: name, firstName, lastName, email, taxNumber, currency, accountNumber, phone (the DEFAULT phone, sent
+    whole), status (`ContactStatus`), addresses. Limits from the contacts page: name, firstName, lastName and email
+    255; taxNumber, accountNumber and phone 50; address lines 500, city and region 255, postalCode and country 50.
+  - Roles: Xero sets IsCustomer and IsSupplier from the documents a contact is on ("Cannot be set via PUT or POST";
+    a PUT with IsCustomer was dropped without an error). So `isCustomer` and `isVendor` are required on create with
+    the one value `false`, and never updated. The website is read only: Xero dropped it without an error.
+  - Addresses: kinds `billing` (POBOX) and `other` (STREET); DELIVERY "is not valid for Contacts", so `shipping` is
+    not written. Xero merges an address field by field and an empty value clears a field, so both types are sent
+    whole, empty where the unified address has none, and the list sent replaces the one there.
+  - A name another active contact holds is refused with 400 "...already assigned to another contact...", read as
+    `rejected`. The name of an archived contact is accepted on create and on update (sandbox calls).
+  - Read back in the order of their kinds (billing, shipping, other), as the unified model says; Xero sends STREET
+    before POBOX.
+  - Status: a contact can be archived, never brought back, so `status` is written with the one value `archived`.
+    Xero refuses any change to an archived contact: "Archived contacts cannot currently be edited via the API"
+    (sandbox call), read as `rejected`.
+  - An account number another contact holds, archived ones included, is refused: "The Account Number already exists"
+    (sandbox call), read as `rejected`.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
