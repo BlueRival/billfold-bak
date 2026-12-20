@@ -3,10 +3,9 @@
 // next cursor comes from the request.
 
 import { z } from 'zod';
-import type { Answer } from '../fetch';
 import type { Result } from '../../model/result';
 import type { Issue } from '../../runtime/enforce';
-import { pathOf, renewAnyway, textOf } from './answers';
+import { answersOf, inTurn, pathOf, renewAnyway } from './answers';
 import type { Subject } from './answers';
 import { onHandle } from './drive';
 import { isSuccess } from './fixtures';
@@ -28,10 +27,8 @@ const APage = z.looseObject({
   nextCursor: z.string().optional(),
 });
 
-const answerOf = ({ fixture: { response } }: Case): Answer => ({
-  ...response,
-  body: textOf(response.body),
-});
+/** The number of requests that one call of the list of a case sends. */
+const turnsOf = ({ fixture }: Case): number => answersOf(fixture).length;
 
 const valueOr = <T, F>(done: Result<T>, otherwise: F): T | F =>
   done.ok ? done.value : otherwise;
@@ -40,7 +37,7 @@ const valueOr = <T, F>(done: Result<T>, otherwise: F): T | F =>
 async function pageOf(subject: Subject, one: ListCase) {
   const listed = valueOr(
     await onHandle(
-      { ...subject, answer: () => answerOf(one), refresh: renewAnyway },
+      { ...subject, answer: inTurn([one.fixture]), refresh: renewAnyway },
       async books => await operate(books, one.object, one.fixture),
     ),
     undefined,
@@ -53,19 +50,20 @@ interface Walked {
   readonly sent: number;
 }
 
-/** Walks the list of the case, answering each request with `answerTo` its number, counted from 1. */
+/** Walks the list of the case, answering the requests with the answers of `pages` in turn. */
 async function walked(
   subject: Subject,
   one: ListCase,
-  answerTo: (sent: number) => Answer,
+  pages: readonly ListCase[],
 ): Promise<Walked> {
+  const next = inTurn(pages.map(({ fixture }) => fixture));
   let sent = 0;
   const done = await onHandle(
     {
       ...subject,
       answer: () => {
         sent += 1;
-        return answerTo(sent);
+        return next();
       },
       refresh: renewAnyway,
     },
@@ -94,17 +92,19 @@ async function twoPages(
   last: Paged,
 ): Promise<readonly Issue[]> {
   const wanted = first.items + last.items;
-  const { outcomes, sent } = await walked(subject, first.one, count =>
-    answerOf(count === 1 ? first.one : last.one),
-  );
+  const requests = turnsOf(first.one) + turnsOf(last.one);
+  const { outcomes, sent } = await walked(subject, first.one, [
+    first.one,
+    last.one,
+  ]);
   const items = outcomes.filter(({ ok }) => ok).length;
   const end = endOf(outcomes);
-  return items === wanted && sent === 2 && end === 'no error'
+  return items === wanted && sent === requests && end === 'no error'
     ? []
     : [
         {
           path: pathOf(first.one),
-          message: `Over two pages it must give ${String(wanted)} items with 2 requests and stop. It gives ${String(items)} items with ${String(sent)} requests, and ends with ${end}.`,
+          message: `Over two pages it must give ${String(wanted)} items with ${String(requests)} requests and stop. It gives ${String(items)} items with ${String(sent)} requests, and ends with ${end}.`,
         },
       ];
 }
@@ -119,15 +119,18 @@ async function sameCursor(
   first: Paged,
   last: Paged,
 ): Promise<readonly Issue[]> {
-  const { outcomes, sent } = await walked(subject, first.one, count =>
-    answerOf(count <= 2 ? first.one : last.one),
-  );
+  const requests = 2 * turnsOf(first.one);
+  const { outcomes, sent } = await walked(subject, first.one, [
+    first.one,
+    first.one,
+    last.one,
+  ]);
   const end = endOf(outcomes);
   const message =
-    sent > 2
+    sent > requests
       ? 'The next cursor changes on every request though the answer stays the same. If it comes from the request, say so with `cursorFromRequest` in the fixture.'
       : `When the next cursor comes back again, the walk must end with internal, and it ends with ${end}.`;
-  return sent <= 2 && end === 'internal'
+  return sent <= requests && end === 'internal'
     ? []
     : [{ path: pathOf(first.one), message }];
 }

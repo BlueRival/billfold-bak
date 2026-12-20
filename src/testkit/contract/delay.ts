@@ -3,7 +3,7 @@
 
 import type { Issue } from '../../runtime/enforce';
 import { LONGEST_FROM_VENDOR_MS } from '../../runtime/retry';
-import { pathOf, renewAnyway, textOf } from './answers';
+import { inTurn, pathOf, renewAnyway } from './answers';
 import type { Subject } from './answers';
 import { onHandle } from './drive';
 import type { Case } from './fixtures';
@@ -44,7 +44,7 @@ function judge(
 
 /** Answers every request with the recorded delay, and gives the time between the requests. */
 async function gapsOf(subject: Subject, one: Case): Promise<readonly number[]> {
-  const { response } = one.fixture;
+  const next = inTurn([one.fixture]);
   const gaps: number[] = [];
   let last: number | undefined = undefined;
   await onHandle(
@@ -55,7 +55,7 @@ async function gapsOf(subject: Subject, one: Case): Promise<readonly number[]> {
           gaps.push(now - last);
         }
         last = now;
-        return { ...response, body: textOf(response.body) };
+        return next();
       },
       refresh: renewAnyway,
     },

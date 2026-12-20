@@ -8,12 +8,13 @@ import type {
 } from '../../contract/connector';
 import type { ConnectorAuth } from '../../contract/auth';
 import type { JsonValue } from '../../contract/http';
+import type { Answer } from '../fetch';
 import type { Options } from '../../model/options';
 import { ok } from '../../model/result';
 import type { Issue } from '../../runtime/enforce';
 import { onHandle } from './drive';
 import { isSuccess } from './fixtures';
-import type { Case } from './fixtures';
+import type { Case, Fixture } from './fixtures';
 import { operate } from './operate';
 import type { Outcome } from './operate';
 
@@ -27,6 +28,32 @@ export interface Subject {
 /** The text of a recorded body. A string is the raw text, so XML and empty answers can be written down. */
 export const textOf = (body: JsonValue): string =>
   typeof body === 'string' ? body : JSON.stringify(body);
+
+/** The answers of a fixture, one for each request of its operation, in order. */
+export const answersOf = ({
+  before = [],
+  response,
+}: Fixture): readonly Answer[] =>
+  [...before, response].map(answer => ({
+    ...answer,
+    body: textOf(answer.body),
+  }));
+
+/**
+ * Gives the answers of the fixtures in order, one for each request. The last answer also answers
+ * every request after it, so a retry of the last request gets the same answer again.
+ */
+export function inTurn(fixtures: readonly Fixture[]): () => Answer {
+  const answers = fixtures.flatMap(answersOf);
+  let sent = 0;
+  // Every fixture has a last answer, so the first request replaces this one.
+  let held: Answer = { status: 500, body: '' };
+  return () => {
+    held = answers[sent] ?? held;
+    sent += 1;
+    return held;
+  };
+}
 
 /** In place of the refresh of the connector, for the checks that are not about sign-in. */
 export const renewAnyway: ConnectorAuth['refresh'] = async (_ctx, old) =>
@@ -87,21 +114,46 @@ function judge(one: Case, outcome: Outcome): readonly Issue[] {
       ];
 }
 
-/** Calls the operation of one fixture, with its answer to every request. */
+const counted = (count: number, thing: string): string =>
+  `${String(count)} ${thing}${count === 1 ? '' : 's'}`;
+
+/**
+ * A success whose fixture has answers before its last sends one request for each answer. A
+ * fixture with one answer gives it to every request, and an error may be retried, so neither
+ * is counted.
+ */
+function judgeCount(one: Case, sent: number): readonly Issue[] {
+  const { before, response } = one.fixture;
+  const answers = answersOf(one.fixture).length;
+  return before === undefined || !isSuccess(response.status) || sent === answers
+    ? []
+    : [
+        {
+          path: pathOf(one),
+          message: `The operation sends ${counted(sent, 'request')}, and the fixture has ${counted(answers, 'answer')}. It needs one answer for each request, in order.`,
+        },
+      ];
+}
+
+/** Calls the operation of one fixture, with its answers in turn. */
 export async function checkAnswer(
   subject: Subject,
   one: Case,
 ): Promise<readonly Issue[]> {
-  const { response } = one.fixture;
+  const next = inTurn([one.fixture]);
+  let sent = 0;
   const done = await onHandle(
     {
       ...subject,
-      answer: () => ({ ...response, body: textOf(response.body) }),
+      answer: () => {
+        sent += 1;
+        return next();
+      },
       refresh: renewAnyway,
     },
     async books => await operate(books, one.object, one.fixture),
   );
   return done.ok
-    ? judge(one, done.value)
+    ? [...judge(one, done.value), ...judgeCount(one, sent)]
     : [{ path: pathOf(one), message: `connect gives ${done.error.code}.` }];
 }
