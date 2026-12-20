@@ -49,7 +49,7 @@ src/
   testkit/
 connectors/<id>/         one package per connector, from M5 on
 lint/                    our own lint rules and checks
-bin/                     build and metrics scripts
+bin/                     build, metrics, pack test and CI scripts
 test/
 dist/                    build output, not committed
 ```
@@ -103,7 +103,10 @@ Layers:
    `runConnectorContract` and its fixtures, and `runClientSuite` (`connector-contract.md` section 10).
 3. Package tests: `npm run typecheck:package` builds the package, type checks the files in `test/consumer/` that load
    it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
-   compile.
+   compile. `npm run test:pack` packs the package as `npm publish` would (`bin/pack-test.mts`), fails on any packed
+   file that the `files` list in `package.json` does not allow and on any file that `exports` names but the package
+   lacks, installs the packed file offline into an empty project, and loads each entry point there with `import` and
+   with `require`.
 4. Live tests (`test/live/`, `npm run test:live`): opt-in, against vendor sandboxes, need env vars named in each
    connector's README. They settle unsettled specifics and record new fixtures (scrubbed). Never run in `npm test` or
    in CI by default.
@@ -129,9 +132,11 @@ Coverage: the threshold in `vitest.config.mts` is 100 percent of lines, branches
 ## 7. Metrics
 
 `metrics.json` at the root holds: line and branch coverage, test count, test run time, lint warning count
-(target zero), unpacked package size (`npm pack --dry-run`; the compressed size differs between machines).
+(target zero), unpacked package size (`npm pack --dry-run`; the compressed size differs between machines), and open
+vulnerabilities (the total of every severity that `npm audit` finds in the installed dependencies).
 `npm run metrics` measures and fails when any metric is worse than recorded, except the run time of the tests: that
-depends on the machine, so it is reported and does not fail. `npm run metrics -- --update` moves the bar of each metric
+depends on the machine, so it is reported and does not fail. The run time of a whole CI run is ratcheted in CI
+instead (section 8). `npm run metrics -- --update` moves the bar of each metric
 that is better, in the same commit.
 
 ## 8. CI
@@ -139,6 +144,16 @@ that is better, in the same commit.
 GitHub Actions workflow (`.github/workflows/ci.yml`), on pull request and on push to main. Tests run on the oldest
 supported Node.js version and on every supported line (section 1). Lint, type checks and metrics run on the version in `.nvmrc`.
 Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do not run there.
+
+- Every test job also runs `npm run test:pack` (section 6).
+- The Test time job measures the run, from the first job created to the last job done, and compares it with
+  `limitMinutes` in `.github/test-time.json` (`bin/test-time.mts`, rules in `bin/test-time-rules.mts`). Over the limit
+  is a warning, never a failure, because waiting for runners depends on GitHub. When the run is a whole minute or more
+  under the limit, a notice says the limit can come down; the limit is lowered in the change that made the run faster.
+  The limit never goes above 10 minutes.
+- `.github/workflows/rerun.yml` runs the failed jobs of a CI run again when every failed job failed because GitHub
+  found no runner for it, up to 3 attempts (`bin/rerun.mts`, rules in `bin/rerun-rules.mts`). Any other failure waits
+  for a person.
 
 ## 9. Release
 

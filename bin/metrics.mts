@@ -19,6 +19,7 @@ const Metrics = z
     testSeconds: z.number(),
     lintWarnings: z.number(),
     packageBytes: z.number(),
+    openVulnerabilities: z.number(),
   })
   .readonly();
 export type Metrics = z.infer<typeof Metrics>;
@@ -75,6 +76,9 @@ const TestRun = z.object({
 });
 const LintRun = z.object({ diagnostics: z.array(z.object({})) });
 const Packed = z.tuple([z.object({ unpackedSize: z.number() })]);
+const Audit = z.object({
+  metadata: z.object({ vulnerabilities: z.object({ total: z.number() }) }),
+});
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const barsFile = join(root, 'metrics.json');
@@ -126,6 +130,16 @@ function measurePackage(): number {
   return Packed.parse(JSON.parse(output))[0].unpackedSize;
 }
 
+// The known vulnerabilities in the installed dependencies, of every severity. npm audit's
+// exit code is not 0 when it finds one, and that is counted here.
+function measureVulnerabilities(): number {
+  const run = spawnSync('npm', ['audit', '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  return Audit.parse(JSON.parse(run.stdout)).metadata.vulnerabilities.total;
+}
+
 function measure(): Metrics {
   execFileSync(process.execPath, [join(root, 'bin', 'build.mts')], {
     stdio: 'inherit',
@@ -134,6 +148,7 @@ function measure(): Metrics {
     ...measureTests(),
     lintWarnings: measureLint(),
     packageBytes: measurePackage(),
+    openVulnerabilities: measureVulnerabilities(),
   };
 }
 

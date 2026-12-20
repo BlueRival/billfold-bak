@@ -10,6 +10,7 @@ const BARS: Metrics = {
   testSeconds: 2,
   lintWarnings: 0,
   packageBytes: 10_000,
+  openVulnerabilities: 0,
 };
 
 describe('compare', () => {
@@ -24,6 +25,7 @@ describe('compare', () => {
     ['testSeconds', 3],
     ['lintWarnings', 1],
     ['packageBytes', 10_001],
+    ['openVulnerabilities', 1],
   ] as const)('finds that %s is worse at %d', (name, value) => {
     expect(compare(BARS, { ...BARS, [name]: value })).toEqual({
       worse: [name],

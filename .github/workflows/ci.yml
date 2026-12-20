@@ -53,3 +53,43 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck:package
+      # The package as it would be published, installed and loaded on this version.
+      - run: npm run test:pack
+
+  # The test time ratchet: how long this run took against the limit of .github/test-time.json,
+  # in the summary of the run. Over the limit is a warning, never a failure: how long a run
+  # waits for runners depends on GitHub, not on the code.
+  time:
+    name: Test time
+    needs: [check, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the times of the jobs of this run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # The script checks what it reads with zod, the one package the library itself needs.
+      - name: Install what the script needs
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        # A failed call to the GitHub API leaves the run unmeasured: a warning, never a failure.
+        run: |
+          if ! FOUND="$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.completed_at != null) | {name, createdAt: .created_at, startedAt: .started_at, completedAt: .completed_at}')"; then
+            echo "::warning::Test time not measured: the GitHub API did not return the jobs of this run."
+            exit 0
+          fi
+          JOBS="$(printf '%s' "$FOUND" | jq -sc .)"
+          export JOBS
+          node bin/test-time.mts
