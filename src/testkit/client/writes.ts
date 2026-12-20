@@ -41,7 +41,8 @@ export function refusedIn(
     ...placesOf(sample)
       .filter(({ value, field }) => {
         const { values } = fields[field] ?? {};
-        return typeof value === 'string' && values?.includes(value) === false;
+        const isValue = typeof value === 'string' || typeof value === 'boolean';
+        return isValue && values?.includes(String(value)) === false;
       })
       .map(({ field }) => field),
     ...(mode === undefined || createModes.includes(mode) ? [] : ['post']),
