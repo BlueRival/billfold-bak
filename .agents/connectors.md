@@ -218,6 +218,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - A read by id of a document of another kind answers `not_found`.
   - Statuses: `DRAFT` draft, `SUBMITTED` awaiting_approval, `AUTHORISED` open, `PAID` closed, `VOIDED` void. A `DELETED`
     document is left out of reads.
+  - A void document reads with `balance` 0, since nothing is due on it and no credit is left to use (#132). Xero gave
+    a voided invoice AmountDue 0 in a list and its total when read by id, and a voided bill the same (live run).
   - `exchangeRate` is `1 / CurrencyRate`, because Xero gives units of the document's currency per unit of the base
     currency. Amounts become minor units; an amount with more places than its currency has refuses the record.
   - Lists name a line's tracking option by its name only. When a line has no option id, one read of
