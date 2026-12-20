@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   git,
   type Bot,
@@ -24,8 +24,16 @@ export const BOT: Bot = {
   email: 'release[bot]@example.com',
 };
 
+/** Writes a file of the repository, making its folder when it is not there. */
 export function write(repo: string, file: string, text: string): void {
-  writeFileSync(join(repo, file), text);
+  const path = join(repo, file);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/** The text of a file of the repository. */
+export function read(repo: string, file: string): string {
+  return readFileSync(join(repo, file), 'utf8');
 }
 
 /** Commits everything in the working tree. Returns the id of the commit. */
@@ -53,6 +61,26 @@ export function makeRepo(version: string): string {
   write(repo, 'package-lock.json', `${JSON.stringify(lock, null, 2)}\n`);
   commitAll(repo, 'Start');
   return repo;
+}
+
+/**
+ * Adds the package of a connector at the given version to the working tree, and its entry
+ * to the lock, as npm writes them for a workspace. Commits nothing.
+ */
+export function addConnector(repo: string, id: string, version: string): void {
+  const directory = `connectors/${id}`;
+  const name = `@sample/${id}`;
+  write(
+    repo,
+    `${directory}/package.json`,
+    `${JSON.stringify({ name, version }, null, 2)}\n`,
+  );
+  const entry = `    "${directory}": {\n      "name": "${name}",\n      "version": "${version}"\n    }`;
+  const lock = read(repo, 'package-lock.json').replace(
+    '\n    }\n  }\n}\n',
+    `\n    },\n${entry}\n  }\n}\n`,
+  );
+  write(repo, 'package-lock.json', lock);
 }
 
 /** Removes a repository that makeRepo made. */

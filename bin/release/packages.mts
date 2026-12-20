@@ -21,7 +21,8 @@ export function connector(id: string): Package {
 }
 
 // The folders whose subfolders are each one connector's: its code and its tests.
-const CONNECTOR_PATH = /^(?:connectors|test\/connectors|test\/live)\/([^/]+)\//u;
+const CONNECTOR_PATH =
+  /^(?:connectors|test\/connectors|test\/live)\/([^/]+)\//u;
 
 /** The package a file belongs to, by its path from the root of the repository. */
 export function packageOfPath(path: string): Package {

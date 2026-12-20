@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { type GitEnvironment } from '../../../bin/release/git.mts';
-import { makeRepo, removeRepo } from './repo.mts';
+import { git, type GitEnvironment } from '../../../bin/release/git.mts';
+import { commitAll, makeRepo, removeRepo, write } from './repo.mts';
 
 const SCRIPTS = fileURLToPath(
   new URL('../../../bin/release/', import.meta.url),
@@ -249,7 +249,11 @@ describe('a release script that reads a repository, run as a command', () => {
     removeRepo(repo);
   });
 
-  it('set-version --preview prints the version a merge now would get', () => {
+  it('set-version --preview prints the tags a merge now would make', () => {
+    git(repo, ['checkout', '-q', '-b', 'change']);
+    write(repo, 'src/a.ts', 'a\n');
+    commitAll(repo, 'Add a');
+
     const ran = run('set-version.mts', ['--preview', 'minor'], {
       cwd: repo,
       environment: { BASE_REF: 'main', BODY: '## Change log\n- Fixed: a.' },
@@ -257,7 +261,7 @@ describe('a release script that reads a repository, run as a command', () => {
 
     assert.deepEqual(ran, {
       status: 0,
-      stdout: 'version: 1.3.0\n',
+      stdout: 'version: v1.3.0\n',
       stderr: '',
     });
   });

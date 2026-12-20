@@ -1,21 +1,21 @@
 // Makes the checked out pull request branch ready to merge: it puts the branch on top of
 // its target branch as it is now, without the version commits it held, and adds one commit
-// last that sets the version that follows the version of the target, and writes that
-// version's entries into the change logs. The release queue runs it right before the merge,
+// last. That commit raises each package the branch changes (packages.mts says which files
+// belong to which package) to the version that follows its version on the target, and
+// writes that version's entries into the package's change log. The release queue runs it right before the merge,
 // one pull request at a time. It commits and never pushes, so the caller decides when the
 // result is published. It resets the working tree, so run it in a clean clone.
 //
 //   node set-version.mts <scope>             set the version (needs BOT_NAME and BOT_EMAIL)
-//   node set-version.mts --preview <scope>   only print the version a merge now would get
+//   node set-version.mts --preview <scope>   only print the tags a merge now would get
 //
 // BASE_REF names the target branch as this clone knows it. BODY is the description of the
 // pull request: its section "## Change log" lists the entries. DEFAULT_ENTRY is the entry
 // of an author that cannot write that section. Both are text that anyone can write, so they
 // travel in the environment and never in a command line. Run inside the repository.
 
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 import {
   baseRefOf,
@@ -36,20 +36,13 @@ import {
   type Release,
   type Scope,
 } from './release-rules.mts';
+import { lockWithVersion, manifestWithVersion } from './package-files.mts';
+import { CORE, packagesOfPaths, tagOf, type Package } from './packages.mts';
 import { parseWith } from './parse.mts';
 import { rebuildBranch } from './rebuild-branch.mts';
 
-const PACKAGE_FILES = ['package.json', 'package-lock.json'];
-
-// The two files that list the releases, newest first, and what each starts with. They hold
-// the same entries: CHANGELOG.md for a reader of the repository, and the release history of
-// the project's page on the website. Only this script writes them.
-const CHANGE_LOGS = [
-  { file: 'CHANGELOG.md', start: '# Change log\n' },
-  { file: 'site/pages/overview/history.md', start: '' },
-] as const;
-
-const FILES = [...PACKAGE_FILES, ...CHANGE_LOGS.map(each => each.file)];
+const LOCK = 'package-lock.json';
+const CHANGE_LOG = { file: 'CHANGELOG.md', start: '# Change log\n' } as const;
 
 // Generous: longer than a description is, and longer than an entry is.
 const MAX_BODY_LENGTH = 100_000;
@@ -77,94 +70,160 @@ export interface VersionChange {
   readonly today: string;
 }
 
-/** What setVersion did: the version the branch holds, and whether that took a commit. */
-export interface VersionSet {
+/** One package the branch releases, and the version it gets. */
+export interface Bump {
+  readonly package: Package;
   readonly version: string;
+}
+
+/** What setVersion did: the tags of the releases the branch holds, and whether that took a commit. */
+export interface VersionSet {
+  readonly tags: readonly string[];
   readonly committed: boolean;
 }
 
-// The version a pull request is raised from: the higher of the package version on the
-// target branch and the highest release tag vX.Y.Z that branch holds. Both are read because
-// either can be behind: a version that was never released must not be lowered by an older
-// tag, and a tag must not be reused when the package file was left behind.
-function baseVersion(repo: string, baseRef: string): string {
-  const manifest = parseManifest(
-    git(repo, ['show', `${baseRef}:package.json`]),
-  );
-  const tags = git(repo, ['tag', '--list', 'v*', '--merged', baseRef]).split(
-    '\n',
-  );
-  return highestVersion([manifest.version, ...tags.map(tag => tag.slice(1))]);
+// The path of a file of the package, from the root of the repository.
+function inPackage(pkg: Package, file: string): string {
+  return pkg.directory === CORE.directory ? file : `${pkg.directory}/${file}`;
 }
 
-/** The version the branch must hold: the one that follows the version of its target. */
-export function wantedVersion(
+function list(text: string): readonly string[] {
+  return text === '' ? [] : text.split('\n');
+}
+
+// The files the commits of the branch change, leaving out its version commits. Each commit
+// prints a NUL, the value of its trailer, and the files it changes.
+function changedPaths(repo: string, baseRef: string): readonly string[] {
+  const log = git(repo, [
+    'log',
+    '--no-merges',
+    '--name-only',
+    '--format=%x00%(trailers:key=Version-Commit,valueonly)',
+    `${baseRef}..HEAD`,
+  ]);
+  return log
+    .split('\0')
+    .map(commit => list(commit.trim()))
+    .filter(([trailer]) => trailer !== 'true')
+    .flatMap(lines => lines.filter(line => line !== '' && line !== 'true'));
+}
+
+// The version a package is raised from: the higher of its version on the target branch and
+// its highest release tag that branch holds. Both are read because either can be behind: a
+// version that was never released must not be lowered by an older tag, and a tag must not
+// be reused when the package file was left behind. Undefined for a package the target
+// branch does not have yet.
+function baseVersion(
   repo: string,
   baseRef: string,
-  scope: Scope,
-): string {
-  return nextVersion(baseVersion(repo, baseRef), scope);
-}
-
-// Writes the version into both package files. npm owns their format, so npm writes them.
-function writeVersion(repo: string, version: string): void {
-  const options = [
-    '--no-git-tag-version',
-    '--allow-same-version',
-    '--ignore-scripts',
-  ];
-  execFileSync('npm', ['version', version, ...options], {
-    cwd: repo,
-    stdio: 'ignore',
-  });
-}
-
-// The text of a change log in the working tree, or what it starts with when it is not there.
-function changeLogText(repo: string, file: string, start: string): string {
-  const path = join(repo, file);
-  return existsSync(path) ? readFileSync(path, 'utf8') : start;
-}
-
-// Writes the release into both change logs, as their newest release. A change log the
-// branch does not have yet is started.
-function writeChangeLogs(repo: string, release: Release): void {
-  for (const { file, start } of CHANGE_LOGS) {
-    const path = join(repo, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, withRelease(changeLogText(repo, file, start), release));
+  pkg: Package,
+): string | undefined {
+  const manifest = `${baseRef}:${inPackage(pkg, 'package.json')}`;
+  if (!gitSucceeds(repo, ['cat-file', '-e', manifest])) {
+    return undefined;
   }
+  const { version } = parseManifest(git(repo, ['show', manifest]));
+  const prefix = `${pkg.tagPrefix}v`;
+  const tags = list(
+    git(repo, ['tag', '--list', `${prefix}*`, '--merged', baseRef]),
+  );
+  return highestVersion([
+    version,
+    ...tags.map(tag => tag.slice(prefix.length)),
+  ]);
+}
+
+// The version of the package as the branch has it.
+function ownVersion(repo: string, pkg: Package): string {
+  const path = join(repo, inPackage(pkg, 'package.json'));
+  return parseManifest(readFileSync(path, 'utf8')).version;
 }
 
 /**
- * Sets the version in both package files, writes the release into both change logs, and
- * commits them as the bot.
+ * The packages the branch changes, each with the version it must hold: the one that
+ * follows its version on the target branch. A new package keeps the version it has.
  */
-export function setVersion({
-  repo,
-  baseRef,
-  scope,
-  bot,
-  entries,
-  today,
-}: VersionChange): VersionSet {
-  const author = identity(bot);
-  const version = wantedVersion(repo, baseRef, scope);
-  writeVersion(repo, version);
-  writeChangeLogs(repo, { version, date: today, entries });
-  git(repo, ['add', ...FILES]);
-  if (gitSucceeds(repo, ['diff', '--cached', '--quiet', '--', ...FILES])) {
-    return { version, committed: false };
+export function wantedVersions(
+  repo: string,
+  baseRef: string,
+  scope: Scope,
+): readonly Bump[] {
+  return packagesOfPaths(changedPaths(repo, baseRef)).map(pkg => {
+    const base = baseVersion(repo, baseRef, pkg);
+    const version =
+      base === undefined ? ownVersion(repo, pkg) : nextVersion(base, scope);
+    return { package: pkg, version };
+  });
+}
+
+function tagsOf(bumps: readonly Bump[]): readonly string[] {
+  return bumps.map(bump => tagOf(bump.package, bump.version));
+}
+
+function rewrite(path: string, change: (text: string) => string): void {
+  writeFileSync(path, change(readFileSync(path, 'utf8')));
+}
+
+// The text of the change log in the working tree, or what it starts with when it is not there.
+function changeLogText(path: string): string {
+  return existsSync(path) ? readFileSync(path, 'utf8') : CHANGE_LOG.start;
+}
+
+// Writes the version into the package files, and the release into the package's change log,
+// as its newest release. A change log the package does not have yet is started.
+function writeRelease(repo: string, bump: Bump, release: Release): void {
+  rewrite(join(repo, inPackage(bump.package, 'package.json')), text =>
+    manifestWithVersion(text, bump.version),
+  );
+  rewrite(join(repo, LOCK), text =>
+    lockWithVersion(text, bump.package, bump.version),
+  );
+  const log = join(repo, inPackage(bump.package, CHANGE_LOG.file));
+  writeFileSync(log, withRelease(changeLogText(log), release));
+}
+
+// The files a version commit holds.
+function filesOf(bumps: readonly Bump[]): readonly string[] {
+  return [
+    LOCK,
+    ...bumps.flatMap(({ package: pkg }) => [
+      inPackage(pkg, 'package.json'),
+      inPackage(pkg, CHANGE_LOG.file),
+    ]),
+  ];
+}
+
+/**
+ * Sets the version of each package the branch changes, in its package files, writes the
+ * release into its change log, and commits them as the bot, in one commit.
+ */
+export function setVersion(change: VersionChange): VersionSet {
+  const { repo, baseRef, scope, bot, entries, today } = change;
+  const bumps = wantedVersions(repo, baseRef, scope);
+  for (const bump of bumps) {
+    writeRelease(repo, bump, { version: bump.version, date: today, entries });
+  }
+  const tags = tagsOf(bumps);
+  const files = filesOf(bumps);
+  git(repo, ['add', ...files]);
+  if (gitSucceeds(repo, ['diff', '--cached', '--quiet', '--', ...files])) {
+    return { tags, committed: false };
   }
   // Two -m options make the trailer its own paragraph, which is where git looks for one.
   // The trailer is how the rebuild of a branch finds this commit and leaves it out.
   git(
     repo,
     ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify']
-      .concat(['-m', `Set version to ${version}`, '-m', 'Version-Commit: true'])
-      .concat(['--', ...FILES]),
-    author,
+      .concat(['-m', `Set version: ${tags.join(', ')}`])
+      .concat(['-m', 'Version-Commit: true', '--', ...files]),
+    identity(bot),
   );
-  return { version, committed: true };
+  return { tags, committed: true };
+}
+
+// How a set of tags reads in the line the command prints.
+function shown(tags: readonly string[]): string {
+  return tags.length === 0 ? 'none' : tags.join(', ');
 }
 
 // Whether the commit holds the same files as HEAD, and sits on top of the target branch.
@@ -187,12 +246,12 @@ function rebuildAndSet(change: VersionChange): string {
     return `needs hands: ${rebuilt.reason}`;
   }
   git(repo, ['reset', '-q', '--hard', branch]);
-  const { version } = setVersion(change);
+  const { tags } = setVersion(change);
   if (sameAs(repo, old, baseRef)) {
     git(repo, ['reset', '-q', '--hard', old]);
-    return `version: ${version} (unchanged)`;
+    return `version: ${shown(tags)} (unchanged)`;
   }
-  return `version: ${version} (committed)`;
+  return `version: ${shown(tags)} (committed)`;
 }
 
 // The scope the command line names.
@@ -235,7 +294,7 @@ export function main(
   if (first === '--preview') {
     const scope = scopeOf(second);
     entriesOf(environment);
-    return `version: ${wantedVersion(repo, baseRef, scope)}`;
+    return `version: ${shown(tagsOf(wantedVersions(repo, baseRef, scope)))}`;
   }
   const scope = scopeOf(first);
   const bot = botOf(environment);

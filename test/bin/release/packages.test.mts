@@ -52,12 +52,15 @@ describe('tagOf and packageOfTag', () => {
     ['v1.2.3', CORE],
     ['quickbooks-v0.0.2', QUICKBOOKS],
     ['quickbooks-desktop-v10.0.0', connector('quickbooks-desktop')],
-  ])('reads %s back as the package and version it was made from', (tag, pkg) => {
-    const read = packageOfTag(tag);
+  ])(
+    'reads %s back as the package and version it was made from',
+    (tag, pkg) => {
+      const read = packageOfTag(tag);
 
-    assert.deepEqual(read.package, pkg);
-    assert.equal(tagOf(pkg, read.version), tag);
-  });
+      assert.deepEqual(read.package, pkg);
+      assert.equal(tagOf(pkg, read.version), tag);
+    },
+  );
 
   it.each(['1.2.3', 'v1.2', 'v1.2.3-rc.1', 'Quickbooks-v1.0.0', '-v1.0.0'])(
     'refuses %s, which is no release tag',

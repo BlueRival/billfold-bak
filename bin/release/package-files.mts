@@ -41,7 +41,11 @@ export function lockWithVersion(
   pkg: Package,
   version: string,
 ): string {
-  const fields = parseWith(lockSchema, JSON.parse(lock), `${LOCK} is not valid`);
+  const fields = parseWith(
+    lockSchema,
+    JSON.parse(lock),
+    `${LOCK} is not valid`,
+  );
   const key = lockKey(pkg);
   const entry = fields.packages[key];
   if (entry === undefined) {
