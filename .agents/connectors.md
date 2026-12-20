@@ -196,7 +196,23 @@ Default limits below are starting values in each adapter. The `limits` argument 
     of a tracked item is its `COGSAccountCode`.
   - An option of an archived tracking category is archived.
   - The token answer carries `scope`; inspection leaves out the record types whose scope was not granted.
-- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values.
+- Documents (invoice, bill, credit note, vendor credit), decided 2026-12-20:
+  - Each kind is read from its endpoint (`Invoices` or `CreditNotes`) with `where=Type=="<type>"` and `unitdp=4`. The
+    Xero OpenAPI spec (`xero_accounting.yaml`) lists `unitdp` on all four document reads; the demo company accepts it on
+    `CreditNotes` but holds only two-place amounts, so its effect there is unproven.
+  - A read by id of a document of another kind answers `not_found`.
+  - Statuses: `DRAFT` draft, `SUBMITTED` awaiting_approval, `AUTHORISED` open, `PAID` closed, `VOIDED` void. A `DELETED`
+    document is left out of reads.
+  - `exchangeRate` is `1 / CurrencyRate`, because Xero gives units of the document's currency per unit of the base
+    currency. Amounts become minor units; an amount with more places than its currency has refuses the record.
+  - Lists name a line's tracking option by its name only. When a line has no option id, one read of
+    `TrackingCategories` with `includeArchived=true` gives the id, matched within the category ignoring case. A name
+    that matches no option, or two, refuses the record (`response_invalid`).
+  - Credit allocations marked `IsDeleted` are left out.
+  - `memo`, `createdAt` and `version` are not read; `lines.discountPercent` is read on sales only.
+- Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values;
+  whether a list without `Statuses` returns `DELETED` and `VOIDED` documents; whether `includeArchived` returns archived
+  or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
 
 ## 3. Sage Intacct (`sage-intacct`)
 
