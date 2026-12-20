@@ -210,6 +210,18 @@ Default limits below are starting values in each adapter. The `limits` argument 
     that matches no option, or two, refuses the record (`response_invalid`).
   - Credit allocations marked `IsDeleted` are left out.
   - `memo`, `createdAt` and `version` are not read; `lines.discountPercent` is read on sales only.
+- Payments (payment, bill payment), decided 2026-12-20:
+  - Each kind is read from `Payments` with `where=PaymentType=="<type>"`, one of the optimised filters on the
+    payments page: `ACCRECPAYMENT` is a payment, `ACCPAYPAYMENT` a bill payment. A read by id of another type answers
+    `not_found`.
+  - Refunds of credit notes, overpayments and prepayments (the other payment types) have no unified equivalent and
+    are left out.
+  - The payment pays the one document named in `Invoice`, in full: one allocation of `Amount`, and `unallocated` 0.
+    `contactId` and `currency` are the document's, because "Amount" is "in the currency of the Invoice".
+  - `AUTHORISED` is posted and `DELETED` void. The demo company answered 20 `DELETED` payments in a plain list, so
+    deleted payments are listed.
+  - `exchangeRate` is `1 / CurrencyRate`, as for documents. `BankAmount` is not read.
+  - `memo`, `createdAt` and `version` are not read.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values;
   whether a list without `Statuses` returns `DELETED` and `VOIDED` documents; whether `includeArchived` returns archived
   or deleted tracking options; the effect of `unitdp` on `CreditNotes`.
