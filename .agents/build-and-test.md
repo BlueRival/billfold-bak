@@ -140,6 +140,19 @@ GitHub Actions workflow (`.github/workflows/ci.yml`), on pull request and on pus
 supported Node.js version and on every supported line (section 1). Lint, type checks and metrics run on the version in `.nvmrc`.
 Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do not run there.
 
+Security workflow (`.github/workflows/security.yml`), on pull request, on push to main and weekly:
+
+- `npm audit` of the lock file, failing at moderate severity or above.
+- CodeQL with the security-and-quality queries, for TypeScript and JavaScript and for the workflows.
+- Dependency review on pull requests, failing at moderate severity or above.
+- Coverage to Codecov (signed in with the workflow's OIDC token) and the SonarQube Cloud quality gate, from one test
+  run. Each runs once the repository is registered with the service and the repository variables are set:
+  `CODECOV_ENABLED` for Codecov; `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` and the secret `SONAR_TOKEN` for SonarQube
+  Cloud. `SONAR_TOKEN` is the only secret any workflow reads.
+
+The Scorecard workflow (`.github/workflows/scorecard.yml`) scores the repository on push to main, weekly, and when
+branch protection changes, publishes the score, and uploads the results to code scanning.
+
 ## 9. Release
 
 Each package has its own semantic version. Versions 0.0.x are test releases: the owner has approved publishing them as
