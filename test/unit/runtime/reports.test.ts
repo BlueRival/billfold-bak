@@ -111,7 +111,7 @@ function nativeFor(setup: Setup, asked: Recorder): NativeReader {
       return await (profit_and_loss ?? none)(request);
     },
     balance_sheet: async request => {
-      asked.native(`balance_sheet:${request.basis}`);
+      asked.native(`balance_sheet:${request.basis}:${request.fiscalYearStart}`);
       return await (balance_sheet ?? none)(request);
     },
   };
@@ -415,6 +415,11 @@ describe('the reports a vendor computes', () => {
       await computed.reports.balanceSheet(trial),
     );
     expect(read.asked.ledger).toEqual([]);
+    expect(read.asked.native).toEqual([
+      'trial_balance:accrual',
+      'profit_and_loss:accrual',
+      'balance_sheet:accrual:2026-07-01',
+    ]);
     expect(read.asked.lists).toEqual([
       'accounts:true',
       'accounts:true',
@@ -475,9 +480,17 @@ describe('the reports a vendor computes', () => {
     expect(codeOf(await refused.reports.balanceSheet(trial))).toBe(
       'rate_limited',
     );
-    expect(refused.asked.lists).toEqual([]);
     expect(codeOf(await noChart.reports.profitAndLoss(period))).toBe(
       'unavailable',
     );
+    expect(noChart.asked.native).toEqual([]);
+    expect(
+      codeOf(
+        await noChart.reports.generalLedger({
+          from: '2026-07-01',
+          to: '2026-12-31',
+        }),
+      ),
+    ).toBe('unavailable');
   });
 });

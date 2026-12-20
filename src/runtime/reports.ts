@@ -4,6 +4,7 @@ import type {
   NativeBalances,
   NativeReportKind,
   NativeReportOf,
+  NativeRequests,
   ReportRequestOf,
 } from '../contract/native-reports';
 import type { Account } from '../model/accounts';
@@ -29,7 +30,7 @@ import { balanceSheet, balanceSheetOf } from '../reports/balance-sheet';
 import { balancesFrom } from '../reports/balances';
 import type { Balances } from '../reports/balances';
 import { generalLedger } from '../reports/general-ledger';
-import { ledgerOf } from '../reports/ledger';
+import { fiscalYearStart, ledgerOf } from '../reports/ledger';
 import type { Ledger } from '../reports/ledger';
 import { profitAndLoss, profitAndLossOf } from '../reports/profit-and-loss';
 import { trialBalance, trialBalanceOf } from '../reports/trial-balance';
@@ -67,7 +68,7 @@ export interface Reports {
  */
 export type NativeReader = {
   readonly [K in NativeReportKind]: (
-    request: ReportRequestOf<K>,
+    request: NativeRequests[K],
   ) => Promise<Result<NativeReportOf<K> | undefined>>;
 };
 
@@ -140,37 +141,30 @@ async function readChart(sources: ReportSources): Promise<Result<Chart>> {
     : accounts;
 }
 
-/** The chart and the lines from `from` to `to`, grouped by account. */
+/** The chart and its lines from `from` to `to`, grouped by account. */
 async function readLedger(
   sources: ReportSources,
+  chart: Chart,
   { from, to }: { readonly from: LocalDate; readonly to: LocalDate },
 ): Promise<Result<Ledger>> {
-  const chart = await readChart(sources);
-  if (!chart.ok) {
-    return chart;
-  }
   const lines = await collect(sources.ledgerLines.all({ from, to }));
-  return lines.ok ? ledgerOf({ ...chart.value, lines: lines.value }) : lines;
+  return lines.ok ? ledgerOf({ ...chart, lines: lines.value }) : lines;
 }
 
 /** Lays out what the vendor gave, when each balance is for an account of the chart. */
-async function fromNative<T, N extends NativeBalances, R>(
-  sources: ReportSources,
+function fromNative<T, N extends NativeBalances, R>(
+  chart: Chart,
   given: { readonly native: N; readonly request: T },
   layout: (balances: Balances, native: N, request: T) => R,
-): Promise<Result<R>> {
-  const chart = await readChart(sources);
-  if (!chart.ok) {
-    return chart;
-  }
-  const balances = balancesFrom({ ...chart.value, ...given.native });
+): Result<R> {
+  const balances = balancesFrom({ ...chart, ...given.native });
   return balances.ok
     ? ok(layout(balances.value, given.native, given.request))
     : balances;
 }
 
 type NativePlan<T, R, N> = Plan<T, R> & {
-  readonly read: (request: T) => Promise<Result<N | undefined>>;
+  readonly read: (request: T, chart: Chart) => Promise<Result<N | undefined>>;
   readonly layout: (balances: Balances, native: N, request: T) => R;
 };
 
@@ -187,16 +181,20 @@ async function served<
   request: T,
   plan: NativePlan<T, R, N>,
 ): Promise<Result<R>> {
-  const native = await plan.read(request);
+  const chart = await readChart(sources);
+  if (!chart.ok) {
+    return chart;
+  }
+  const native = await plan.read(request, chart.value);
   if (!native.ok) {
     return native;
   }
   if (native.value !== undefined) {
     const given = { native: native.value, request };
-    return await fromNative(sources, given, plan.layout);
+    return fromNative(chart.value, given, plan.layout);
   }
   return request.basis === COMPUTED
-    ? await computed(sources, request, plan)
+    ? await computed(sources, { chart: chart.value, request }, plan)
     : err(createError('unsupported'));
 }
 
@@ -227,10 +225,10 @@ interface Plan<T, R> {
 /** Reads the ledger the request needs, and computes the report from it. */
 async function computed<T, R>(
   sources: ReportSources,
-  request: T,
+  { chart, request }: { readonly chart: Chart; readonly request: T },
   plan: Plan<T, R>,
 ): Promise<Result<R>> {
-  const ledger = await readLedger(sources, plan.period(request));
+  const ledger = await readLedger(sources, chart, plan.period(request));
   return ledger.ok ? ok(plan.compute(ledger.value, request)) : ledger;
 }
 
@@ -249,9 +247,17 @@ async function fromLedger<
     asked.value,
     context.settings.capabilities,
   );
-  return request.ok
-    ? await computed(context.sources, request.value, plan)
-    : request;
+  if (!request.ok) {
+    return request;
+  }
+  const chart = await readChart(context.sources);
+  return chart.ok
+    ? await computed(
+        context.sources,
+        { chart: chart.value, request: request.value },
+        plan,
+      )
+    : chart;
 }
 
 interface Context {
@@ -363,6 +369,19 @@ const layoutSheet = (
   request: ReportRequestOf<'balance_sheet'>,
 ): BalanceSheet => balanceSheetOf({ ...sheet, balances }, request);
 
+/** What a balance sheet handler is asked: the request and the start of its fiscal year. */
+const sheetRequest = (
+  request: ReportRequestOf<'balance_sheet'>,
+  { fiscalYearStartMonth, fiscalYearStartDay }: CompanyInfo,
+): NativeRequests['balance_sheet'] => ({
+  ...request,
+  fiscalYearStart: fiscalYearStart(
+    request.asOf,
+    fiscalYearStartMonth,
+    fiscalYearStartDay,
+  ),
+});
+
 /** The reports of the balances on one day. */
 function dayReports(
   context: Context,
@@ -376,7 +395,7 @@ function dayReports(
         {
           period: untilAsOf,
           compute: trialBalance,
-          read: native.trial_balance,
+          read: async request => await native.trial_balance(request),
           layout: layoutTrial,
         },
       ),
@@ -387,7 +406,8 @@ function dayReports(
         {
           period: untilAsOf,
           compute: balanceSheet,
-          read: native.balance_sheet,
+          read: async (request, { company }) =>
+            await native.balance_sheet(sheetRequest(request, company)),
           layout: layoutSheet,
         },
       ),
@@ -407,7 +427,7 @@ function periodReports(
         {
           period: inPeriod,
           compute: profitAndLoss,
-          read: native.profit_and_loss,
+          read: async request => await native.profit_and_loss(request),
           layout: layoutPeriod,
         },
       ),

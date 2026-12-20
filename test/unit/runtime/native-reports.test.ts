@@ -17,6 +17,7 @@ import { fakeAdapter } from './fake-connector';
 const NO_CONTEXT = z.custom<CallContext>(() => true).parse({});
 const bank = RemoteId.parse('bank');
 const end = LocalDate.parse('2026-12-31');
+const start = LocalDate.parse('2026-01-01');
 const day = { asOf: end, basis: 'accrual' } as const;
 const period = {
   from: LocalDate.parse('2026-01-01'),
@@ -78,7 +79,11 @@ describe('the reports an adapter reads from its vendor', () => {
       ok({ balances: [{ accountId: 'bank', balance: -500 }] }),
     );
     expect(asked).toEqual([request]);
-    const sheet = await native.balance_sheet({ kind: 'balance_sheet', ...day });
+    const sheet = await native.balance_sheet({
+      kind: 'balance_sheet',
+      ...day,
+      fiscalYearStart: start,
+    });
     expect(sheet.ok && sheet.value?.currentYearEarnings).toBe(2);
   });
 
@@ -107,6 +112,7 @@ describe('the reports an adapter reads from its vendor', () => {
     const result = await native.balance_sheet({
       kind: 'balance_sheet',
       ...day,
+      fiscalYearStart: start,
     });
     expect(result.ok || result.error.code).toBe('rate_limited');
   });

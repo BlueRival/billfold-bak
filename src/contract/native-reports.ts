@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MinorAmount, RemoteId } from '../model/primitives';
+import type { LocalDate } from '../model/primitives';
 import { ReportKind } from '../model/reports';
 import type { ReportRequest } from '../model/reports';
 import type { Result } from '../model/result';
@@ -60,6 +61,16 @@ export type ReportRequestOf<K extends NativeReportKind> = Extract<
   { kind: K }
 >;
 
+/** What a handler is asked for each report. */
+export interface NativeRequests {
+  readonly trial_balance: ReportRequestOf<'trial_balance'>;
+  readonly profit_and_loss: ReportRequestOf<'profit_and_loss'>;
+  readonly balance_sheet: ReportRequestOf<'balance_sheet'> & {
+    /** The first day of the fiscal year that holds `asOf`. */
+    readonly fiscalYearStart: LocalDate;
+  };
+}
+
 /**
  * The reports a connector reads from its vendor. Core calls one for each basis that the adapter
  * lists for the report, and computes the report itself when it has no handler.
@@ -67,6 +78,6 @@ export type ReportRequestOf<K extends NativeReportKind> = Extract<
 export type ReportHandlers = {
   readonly [K in NativeReportKind]?: (
     ctx: CallContext,
-    request: ReportRequestOf<K>,
+    request: NativeRequests[K],
   ) => Promise<Result<NativeReportOf<K>>>;
 };

@@ -67,8 +67,12 @@ Default limits below are starting values in each adapter. The `limits` argument 
   is the item's default, not a rule for its lines.
 - Unsettled until a company outside the US is available: the codes items, lines and journal lines name there.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
-- Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
-  computed cross-check.
+- Reports: native trial balance, profit and loss and balance sheet, on the accrual and cash basis. The general
+  ledger and aging are computed. Ledger lines come from the General Ledger report (or TransactionList detail), which
+  also serves the live cross-check of native against computed. Native historical aging is a later issue.
+- The QuickBooks balance sheet folds the net income of every earlier fiscal year into the retained earnings account.
+  The handler splits it out again with a profit and loss from 1900-01-01 to the day before the fiscal year starts,
+  so `retainedEarnings` and the account's own balance come apart as the unified model has them.
 - Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
   changes anything the connector reads or writes.
