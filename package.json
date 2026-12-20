@@ -77,6 +77,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts && node test/consumer/load.mjs",
     "test": "vitest run --coverage",
+    "test:live": "vitest run --config vitest.live.config.mts",
     "metrics": "node bin/metrics.mts",
     "prepack": "npm run build",
     "prepare": "husky"

@@ -45,6 +45,7 @@
     "test/bin/**/*.mts",
     "lint/**/*.mts",
     "bin/**/*.mts",
-    "vitest.config.mts"
+    "vitest.config.mts",
+    "vitest.live.config.mts"
   ]
 }
