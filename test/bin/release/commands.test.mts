@@ -119,6 +119,44 @@ describe('a release script that reads no repository, run as a command', () => {
     assert.match(ran.stderr, /^VERSION or LATEST is not valid:\n {2}LATEST: /u);
   });
 
+  it('tag-release prints the folder, tag prefix and version a connector tag releases', () => {
+    const ran = run('tag-release.mts', [], {
+      cwd: ANYWHERE,
+      environment: { TAG: 'qb-v0.4.1' },
+    });
+
+    assert.deepEqual(ran, {
+      status: 0,
+      stdout: 'directory=connectors/qb\nprefix=qb-\nversion=0.4.1\n',
+      stderr: '',
+    });
+  });
+
+  it('tag-release fails, and says why, for a tag that is no release tag', () => {
+    const ran = run('tag-release.mts', [], {
+      cwd: ANYWHERE,
+      environment: { TAG: 'latest' },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.match(ran.stderr, /^"latest" is not a release tag/u);
+  });
+
+  it('tags prints one tag a line for each package a commit raises', () => {
+    const repo = makeRepo('1.2.3');
+    write(
+      repo,
+      'package.json',
+      '{\n  "name": "sample",\n  "version": "1.2.4"\n}\n',
+    );
+    commitAll(repo, 'Set version: v1.2.4');
+
+    const ran = run('tags.mts', [], { cwd: repo, environment: {} });
+
+    removeRepo(repo);
+    assert.deepEqual(ran, { status: 0, stdout: 'v1.2.4\n', stderr: '' });
+  });
+
   it('release-order passes when the version below is on npm', () => {
     const ran = run('release-order.mts', [], {
       cwd: ANYWHERE,
