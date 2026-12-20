@@ -183,6 +183,19 @@ Default limits below are starting values in each adapter. The `limits` argument 
   partner tier: without it, inspection leaves `ledger_line` and the computed reports out of the capabilities.
 - Limits: 60 per minute per tenant, 5 concurrent per tenant, 5,000 per day per tenant (declared), app-wide minute
   limit (declared).
+- Reads, settled against the demo company on 2026-12-20:
+  - `If-Modified-Since` is inclusive and counts whole seconds. The connector sends the floored second of
+    `modifiedSince` and drops older records itself. Accounts, Contacts and Items take it; TaxRates and
+    TrackingCategories do not, so they declare `modifiedSince: none`.
+  - Only Contacts pages (`page`, `pageSize`, `pagination.pageCount`). Accounts, Items, TaxRates and TrackingCategories
+    answer every record in one call.
+  - TaxRates answers booleans and numbers, not the strings of the docs example. A tax rate's id is its `TaxType`.
+  - `GET Contacts/{x}` and `Items/{x}` also resolve a contact number or an item code, so an id that is not a UUID
+    answers `not_found` without a call.
+  - Items name their accounts by code; the connector reads Accounts first to turn codes into ids. The purchase account
+    of a tracked item is its `COGSAccountCode`.
+  - An option of an archived tracking category is archived.
+  - The token answer carries `scope`; inspection leaves out the record types whose scope was not granted.
 - Unsettled: whether the refresh token's 60-day life slides on each use; Journals access by tier; Retry-After values.
 
 ## 3. Sage Intacct (`sage-intacct`)
