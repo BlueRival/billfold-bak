@@ -90,6 +90,7 @@
     "test:live": "vitest run --config vitest.live.config.mts",
     "metrics": "node bin/metrics.mts",
     "prepack": "npm run build",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:pack": "node bin/pack-test.mts"
   }
 }

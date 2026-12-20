@@ -146,6 +146,12 @@ The scaffold (M0), the unified model (M1, `src/model/`), the core runtime (M2, `
 
 - Small commits, one per working step, each with passing tests.
 - Work on a branch; changes reach `main` through a pull request with green checks.
+- Every change has a GitHub issue, and one pull request closes one issue: its description ends with
+  `Closes #<number>`.
+- A pull request fills in the four sections of `.github/PULL_REQUEST_TEMPLATE.md`: what changes, what was checked,
+  the change log entries a user would notice (`Internal:` when there are none), and one `change_scope:` line
+  (`revision`, `minor` or `major`). An admin of the repository approves it before it merges. `CONTRIBUTING.md` holds
+  the same process for people.
 - Publishing to npm (apart from 0.0.x test releases, which are approved) and pushing tags are the owner's decisions.
 
 ## Commands

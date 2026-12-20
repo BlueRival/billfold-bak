@@ -37,6 +37,8 @@
       { "allowIndexSignaturePropertyAccess": true }
     ],
     "billfold/no-recursion": "error",
+    // A connector reaches core only through the entries core publishes.
+    "billfold/connector-imports": "error",
     "billfold/strict": "error",
     // Nothing switches the type check off for a value. `as const` only narrows, and passes.
     "typescript/no-explicit-any": "error",
