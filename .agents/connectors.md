@@ -35,6 +35,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Settled by sandbox calls on 2026-12-20: a stale `SyncToken` answers 400 with Fault code 5010 (`conflict`); a missing
   object answers 400 with code 610 (`not_found`); `CompanyInfo.Country` is a two-letter code and `DefaultTimeZone` an
   IANA name. A 429 can carry a second, lower-case body form (`fault.error[].code` 3001).
+- Deleted transactions: one cdc request per entity. An answer that may have been cut at the documented 1000 cap
+  (totalCount above what it holds, or no totalCount and 1000 records) is refused with `response_invalid`, never passed
+  on as complete.
 - Unsettled: the exact concurrency limit (the sandbox answered about 6 parallel calls and refused the rest with 429;
   the developer page gives 10); what a 403 under load means (seen once, body not captured).
 
