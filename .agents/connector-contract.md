@@ -316,13 +316,17 @@ Fixture layout per connector: `test/fixtures/<adapter id>/<object>/<case>.json`,
 ```ts
 {
   source: string,          // the vendor doc URL, or 'sandbox YYYY-MM-DD'
-  operation: Operation,    // the operation the fixture belongs to, such as 'invoice.create'
+  operation: Operation,    // the operation, such as 'create'; the object is the folder name
   input?: JsonValue,       // for a write: the unified argument the handler is called with
   request?: JsonValue,     // for a write: the request the connector must send for `input`
   response: { status: number, headers: Record<string, string>, body: JsonValue },
   expected?: { code: ErrorCode, retryable: boolean },  // required when status is not 2xx
 }
 ```
+
+The answers of the vendor's sign-in service belong to no adapter. They live in `test/fixtures/auth/<step>.json`, where the
+step is `exchange`, `refresh` or `revoke`, in the same format without `operation` and `input`. Check 5 needs
+`auth/refresh.json`.
 
 The case name is free text. The same `<object>/<case>.json` path in two adapter folders describes the same record (check
 8). Every fixture names its source. Sandbox fixtures are scrubbed (see AGENTS.md).
