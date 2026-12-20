@@ -164,6 +164,16 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - Payments and bill payments are created posted. A line pays an invoice or a bill; credits, vendor credits and
     journal entries as allocations are not written yet (#19).
 
+- Records a document write names, decided 2026-12-20 (#117):
+  - Sandbox calls: an invoice or bill that names a customer, vendor, item or account that is not there is fault 2500
+    ("Invalid Reference Id") and nothing is made. The fault names the field only for the item of a sales line; for
+    the others its element is the record type ("Names element", "Accounts element", "Items element").
+  - So before a document create, the adapter reads the contact and each distinct item and account the input names,
+    once each, in field order. One not there (fault 610 on the read) is `rejected` (`other`) at its field
+    (`contactId`, `lines.N.itemId`, `lines.N.accountId`) and nothing is sent. Any other failure of a read is
+    answered as it is. Tax and tracking are not written, so they are not read.
+  - Fault 2500 on any other write is `rejected` (`other`), not `internal`.
+
 ## 2. Xero (`xero`)
 
 - Notes: `vendors/xero.md`.
