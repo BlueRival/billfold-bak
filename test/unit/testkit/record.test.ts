@@ -59,6 +59,29 @@ describe('a record of the client suite', () => {
     expect(keep(record, can, 'update')).toEqual({ name: '1-2', lines });
   });
 
+  it('leaves out a field that a field beside it excludes', () => {
+    const can = table({
+      name: { ...YES, excludes: ['memo'] },
+      memo: YES,
+      lines: YES,
+      'lines.accountId': { ...YES, excludes: ['lines.quantity'] },
+      'lines.itemId': YES,
+      'lines.quantity': YES,
+    });
+    const record = {
+      name: 'a',
+      memo: 'b',
+      lines: [
+        { accountId: '1', quantity: '2' },
+        { itemId: '1', quantity: '2' },
+      ],
+    };
+    expect(keep(record, can, 'create')).toEqual({
+      name: 'a',
+      lines: [{ accountId: '1' }, { itemId: '1', quantity: '2' }],
+    });
+  });
+
   it('finds what reads back as something else', () => {
     const can = table({
       name: YES,

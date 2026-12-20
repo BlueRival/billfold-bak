@@ -185,6 +185,10 @@ Rules for handlers:
 - Mapping functions are pure, total and tested with fixtures. They never call I/O.
 - A vendor value that has no unified equivalent is not invented. Either it maps to a documented unified value, or the
   handler returns `response_invalid` and the mapping gap becomes a spec question.
+- Exception: a record whose kind has no unified equivalent (for example an account type or an item type that the
+  unified model lacks, and that never posts to the ledger) is left out of lists, and `get` of it returns `not_found`.
+  A list counts it when it decides whether a page was full. A write whose answer is such a record returns
+  `response_invalid`. Each connector names these kinds in `.agents/connectors.md`.
 - A handler never ignores part of its input. What the vendor cannot take is `unsupported` in the adapter's `fields`,
   and core refuses it before the handler is called.
 - Core validates every handler result against the unified read schema before returning it to the host.

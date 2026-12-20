@@ -10,7 +10,6 @@
     "lastName": "Lovelace",
     "email": "ada@example.test",
     "phone": "555-0100",
-    "website": "https://example.test",
     "taxNumber": "TX-1",
     "currency": "EUR",
     "addresses": [
@@ -36,7 +35,6 @@
     "last_name": "Lovelace",
     "email": "ada@example.test",
     "phone": "555-0100",
-    "website": "https://example.test",
     "tax_number": "TX-1",
     "currency": "EUR",
     "addresses": [
