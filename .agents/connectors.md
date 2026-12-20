@@ -267,6 +267,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
   - `memo` is `Narration`; `taxRateId` is `TaxType`, as for document lines. Tracking named by option name is turned
     into ids as for documents.
   - Not read: `number`, `exchangeRate`, `createdAt`, `version`, line ids and line contacts, which Xero does not give.
+  - A write with lines sends LineAmountTypes, decided 2026-12-20 (#129): `Exclusive` when a line names a tax rate,
+    with TaxType NONE on the lines that name none, else `NoTax`. Under the default, NoTax, Xero refused a taxed line
+    and read OUTPUT back as NONE (live run). A draft sent Exclusive was accepted and kept each `LineAmount`, which is
+    the amount posted to the account, as the unified line amount is (sandbox call).
 - Deleted records, decided 2026-12-20 (#85):
   - Invoices, bills, credit notes, vendor credits and manual journals list their deleted records. Each asks its list
     endpoint for `where=<type filter> AND Status=="DELETED"` (manual journals: `Status=="DELETED"`), with paging and
