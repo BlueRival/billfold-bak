@@ -39,8 +39,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
   entries (`select * from JournalEntry where Id in (...)`) and their accounts, and signs each allocation by the net of
   the entry's lines for that contact on Accounts Receivable (debit adds) or Accounts Payable (credit adds). An entry
   that cannot be read, or whose net for the contact is zero, makes the record `response_invalid`.
-- Unsettled: how many values an `IN` list may hold; the query page states no limit. The connector asks for 100 ids at
-  a time.
+- `IN` lists (sandbox calls, 2026-12-20): the query page states no limit. The limit is the length of the URL, not
+  the number of values: 500 ids (a URL of about 6,000 characters) are answered, 1,000 are refused with 400 and 2,000
+  with 414. The connector asks for 100 ids at a time.
 - Tax rates: a unified tax rate is a TaxCode, because lines and items name a TaxCode. Its `ratePercent` is the exact
   decimal sum of the `RateValue` of each TaxRate the code names. The code that is not taxable (NON) is 0 percent.
   `appliesTo` says which of the sales and purchase rate lists have rates. A code is left out when it has no rates
@@ -52,9 +53,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
   page. `where Active = false` answers with the inactive codes. `GET taxcode/NON` and `taxcode/TAX` answer fault
   2030, so a read of one code reads the list. An `IN` list naming NON or TAX answers fault 2090. Every rate list is
   an object `{TaxRateDetail: [...]}`.
-- Unsettled: whether the plain TaxCode query ever answers with inactive codes (the connector filters them by
-  `Active` either way), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (settled only by a company with such a
-  code; until then those codes are left out).
+- Unsettled until a company with such codes is available: whether the plain TaxCode query ever answers with
+  inactive codes (the connector filters them by `Active` either way; the sandbox company has none, and a TaxCode
+  cannot be made inactive through the API), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (until then those
+  codes are left out).
 - Tax rates of lines and items: a line's `TaxCodeRef` is its `taxRateId`. On a US line it is TAX or NON, and TAX
   stands for the document's `TxnTaxDetail.TxnTaxCodeRef` (the XSD: the US model has "a single tax code for the entire
   transaction"); a TAX line of a document without one has no tax rate. An item's `SalesTaxCodeRef` and
@@ -80,7 +82,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   The retained earnings account is the one with sub type `RetainedEarnings`; a company with none, or with more than
   one, gives `response_invalid`. A statement group the handler does not know that holds an account also gives
   `response_invalid`, so an amount is never dropped or placed with the wrong sign.
-- Limits: 500 requests per minute per realm, 10 per second per realm, plus the documented concurrency limit.
+- Limits: 500 requests per minute per realm and 10 per second per realm. No concurrency limit is declared (see the
+  sandbox calls below).
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
   changes anything the connector reads or writes.
 - Settled by sandbox calls on 2026-12-20: a stale `SyncToken` answers 400 with Fault code 5010 (`conflict`); a missing
@@ -89,8 +92,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Deleted transactions: one cdc request per entity. An answer that may have been cut at the documented 1000 cap
   (totalCount above what it holds, or no totalCount and 1000 records) is refused with `response_invalid`, never passed
   on as complete.
-- Unsettled: the exact concurrency limit (the sandbox answered about 6 parallel calls and refused the rest with 429;
-  the developer page gives 10); what a 403 under load means (seen once, body not captured).
+- Settled by sandbox calls on 2026-12-20 (billfold#141): there is no concurrency limit below 12. Waves of 8 to 12
+  parallel calls, each wave 3 seconds after the one before, were all answered 200. Waves sent back to back were
+  refused with 429 (fault 3001, ThrottleExceeded) from the wave of 10 on: that is the limit of 10 per second, which
+  explains the earlier reading of about 6 parallel calls. No 403 came back.
 - Ledger lines: from the General Ledger report, accrual basis. Reports have no paging and an answer holds at most
   400,000 cells (Developer FAQ), so a page asks for the whole range left and halves the window while the answer is
   cut: it carries the notice of a cut, or holds 200,000 cells or more, since the FAQ does not say how cells are
@@ -99,7 +104,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   posting id, so a line's id is built from transaction type, transaction id, account, side and amount, with a count
   for equal postings. The source type is read from the display text of the transaction type; any other text is
   `other`. Unsettled: foreign currency amounts in a multicurrency company; the tracking columns in a company with
-  classes or locations; whether the transaction type text is translated.
+  classes or locations; whether the transaction type text is translated. These need a multicurrency company, one
+  with classes or locations, and one outside the US.
 - Account writes (sandbox calls, 2026-12-20): every write sends a new `requestid`, so a retry returns the first answer
   and never writes twice; writes are `retrySafe`. Create sends Name and AccountType; `current_asset` is sent with the
   sub type `OtherCurrentAssets` and `inventory` with `Inventory`, so the account reads back as the type written.
@@ -111,9 +117,12 @@ Default limits below are starting values in each adapter. The `limits` argument 
   sub type to match. `currency` is not writable (CurrencyRef is read only; on create it is ignored without an error).
   Fault 6240 (duplicate name) is `rejected`/`duplicate_name`; 6000 (business rule, for example a duplicate AcctNum or a
   parent of another type), 2180 (a colon in the name) and 2050 (text too long) are `rejected`/`other`.
-- Unsettled for account writes: a sub-account whose type differs from its parent's is refused (6000), so a host must
-  give the parent's type; fault 2010 ("invalid or unsupported
-  property") came back for a missing parent and for deactivating one sub-account, and stays `internal`.
+- Account parents (sandbox calls, 2026-12-20, billfold#141): a sub-account whose type differs from its parent's is
+  refused (6000), so a host must give the parent's type. A parent that is not there is refused with fault 2010
+  ("invalid or unsupported property"), which names no field, so the connector reads the parent first and refuses
+  one that is not there with `rejected`/`other` on `parentId`, with nothing sent. A sub-account is archived by a
+  sparse update with Active false; QuickBooks then adds " (deleted)" to its name. The 2010 once seen when archiving a
+  sub-account did not come back.
 - Fault fields (#7 item 5): a refusal names its field in `element`, by the QuickBooks name (seen in the sandbox: Name,
   AcctNum, ParentRef.value, DisplayName, PrimaryEmailAddr). Each writable entity has a table from that name to the
   unified path, built from the same list that writes the body, and the error's `issues` carry that path. An element
@@ -128,10 +137,13 @@ Default limits below are starting values in each adapter. The `limits` argument 
   or employee has) is `rejected`/`duplicate_name`; 2040 (a colon in the name) and 2210 (an email address without @ and
   a dot) are `rejected`/`other`. A stale SyncToken on a vendor answers 400 with an empty code and a message that starts
   with `StaleObjectError`; it is `conflict`.
-- Unsettled for contact writes: changing addresses on update (an address sent replaces the whole address, and an
-  address cannot be removed: `ShipAddr: null` is ignored and `{}` leaves the old Id and Line1); whether the vendor's
-  AcctNum and TaxIdentifier become `accountNumber` and `taxNumber`; whether to send CurrencyRef on create in a
-  multicurrency company (it cannot change after it is set).
+- Contact fields settled by sandbox calls on 2026-12-20 (billfold#141): addresses stay create-only. An address sent
+  on update replaces the whole address, with a new Id, even when it carries the old Id and one changed field; an
+  address cannot be removed (`ShipAddr: null` is ignored and `{}` leaves the old Id and Line1). A vendor's AcctNum is
+  `accountNumber`. A vendor's TaxIdentifier reads back masked (all but the last four characters are X), so it is not
+  `taxNumber`: `taxNumber` is listed as not readable and is not written.
+- Unsettled until a multicurrency company is available: whether to send CurrencyRef on create (it cannot change after
+  it is set).
 
 - Sandbox findings of 2026-12-19 (#7, #43, #45):
   - Change Data Capture leaves out a change made in the second `changedSince` names, so the connector sends it one
