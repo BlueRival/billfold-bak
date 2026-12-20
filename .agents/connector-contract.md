@@ -303,7 +303,9 @@ adapter. It runs `checkConnector`, and then, for each adapter and each declared 
    answers the first request with the first fixture and every later request with the second, and checks that the walk
    gives the items of both pages after two requests. Then it answers every request with the first fixture, and checks
    that the walk ends with `internal`.
-4. A write sends a request whose body matches the recorded expected request fixture.
+4. A write sends a request whose body matches the recorded expected request fixture. The suite runs each fixture of a
+   `create`, `update`, `void` or `delete` with a success answer, which must have `request`, and checks that one of the
+   requests it sends has that body: the same text when `request` is a string, else the same JSON.
 5. A `401` triggers exactly one refresh and one retry. For each adapter the suite takes its first fixture with a success
    answer, answers the first request with a `401` and no body, the refresh with `auth/refresh.json`, and the retry with the
    fixture's answer.
