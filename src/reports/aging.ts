@@ -1,8 +1,10 @@
-import type { Invoice } from '../model/documents';
+import type { CreditNote, Invoice } from '../model/documents';
 import { createError } from '../model/errors';
 import { digitsOf } from '../model/money';
+import type { Payment } from '../model/payments';
 import type {
   CurrencyCode,
+  Decimal,
   LocalDate,
   MinorAmount,
   RemoteId,
@@ -11,7 +13,8 @@ import type { AgedReport, AgingBucket } from '../model/reports';
 import { err, ok } from '../model/result';
 import type { Result } from '../model/result';
 
-// Aging as of a day, from the documents that are open on it (architecture.md section 6).
+// Aging as of a day, from what is open on it: documents, credits and unallocated payments
+// (architecture.md section 6).
 
 /** The same buckets for every connection: not yet due, 1-30, 31-60, 61-90 and over 90 days past due. */
 export const BUCKETS: readonly AgingBucket[] = [
@@ -36,6 +39,27 @@ interface Layout {
 export interface AgingSource extends Layout {
   /** Invoices for receivables, bills for payables. A bill has the same type as an invoice. */
   readonly documents: readonly Invoice[];
+  /** Credit notes for receivables, vendor credits for payables. What is left counts against the contact. */
+  readonly credits: readonly CreditNote[];
+  /** Payments for receivables, bill payments for payables. The unallocated part counts against the contact. */
+  readonly payments: readonly Pick<
+    Payment,
+    | 'contactId'
+    | 'date'
+    | 'currency'
+    | 'exchangeRate'
+    | 'status'
+    | 'unallocated'
+  >[];
+}
+
+/** Something open on a contact's account: an amount in its own currency, aged from a day. */
+interface Open {
+  readonly contactId: RemoteId;
+  readonly from: LocalDate;
+  readonly amount: MinorAmount;
+  readonly currency: CurrencyCode;
+  readonly rate: Decimal | undefined;
 }
 
 /** What a vendor gives for one contact: one amount for each of the buckets. */
@@ -82,35 +106,61 @@ function convert(
   return Number(rounded * sign);
 }
 
-/** The balance in the home currency, or nothing when it cannot be known. */
-function homeAmount(
-  document: Invoice,
-  home: CurrencyCode,
-): MinorAmount | undefined {
-  if (document.currency === home) {
-    return document.balance;
+/** The amount in the home currency, or nothing when it cannot be known. */
+function homeAmount(open: Open, home: CurrencyCode): MinorAmount | undefined {
+  if (open.currency === home) {
+    return open.amount;
   }
-  const from = digitsOf(document.currency);
+  const from = digitsOf(open.currency);
   const to = digitsOf(home);
-  const rate = document.exchangeRate;
-  return from === undefined || to === undefined || rate === undefined
+  return from === undefined || to === undefined || open.rate === undefined
     ? undefined
-    : convert(document.balance, rate, { from, to });
+    : convert(open.amount, open.rate, { from, to });
 }
 
-/** Each open document with a balance, in its bucket and the home currency. */
-function ageAll({
-  asOf,
-  currency,
+const isOpen = ({ status, balance }: Invoice | CreditNote): boolean =>
+  status === 'open' && balance !== 0;
+
+type Item = Pick<Open, 'contactId' | 'currency'> & {
+  readonly exchangeRate?: Decimal;
+};
+
+/** One amount open against a contact, aged from `from`. */
+const openAt = (item: Item, from: LocalDate, amount: MinorAmount): Open => ({
+  contactId: item.contactId,
+  from,
+  amount,
+  currency: item.currency,
+  rate: item.exchangeRate,
+});
+
+/** What is open: documents from their due date, credits and payments as amounts against the contact. */
+function openOf({
   documents,
-}: AgingSource): Result<readonly Aged[]> {
-  const aged = documents
-    .filter(({ status, balance }) => status === 'open' && balance !== 0)
-    .map(document => ({
-      contactId: document.contactId,
-      bucket: bucketOf(daysPast(document.dueDate ?? document.issueDate, asOf)),
-      amount: homeAmount(document, currency),
-    }));
+  credits,
+  payments,
+}: AgingSource): readonly Open[] {
+  const owed = documents
+    .filter(isOpen)
+    .map(one => openAt(one, one.dueDate ?? one.issueDate, one.balance));
+  const credited = credits
+    .filter(isOpen)
+    .map(one => openAt(one, one.issueDate, -one.balance));
+  const paid = payments
+    .filter(
+      ({ status, unallocated }) => status === 'posted' && unallocated !== 0,
+    )
+    .map(one => openAt(one, one.date, -one.unallocated));
+  return [...owed, ...credited, ...paid];
+}
+
+/** Each open amount, in its bucket and the home currency. */
+function ageAll(source: AgingSource): Result<readonly Aged[]> {
+  const aged = openOf(source).map(open => ({
+    contactId: open.contactId,
+    bucket: bucketOf(daysPast(open.from, source.asOf)),
+    amount: homeAmount(open, source.currency),
+  }));
   const known = aged.flatMap(({ amount, ...rest }) =>
     amount === undefined ? [] : [{ ...rest, amount }],
   );
@@ -126,7 +176,7 @@ const sumBy = (aged: readonly Aged[]): readonly MinorAmount[] =>
       .reduce((sum, entry) => sum + entry.amount, 0),
   );
 
-/** One row for each contact, in name order. A contact with no name is refused. */
+/** One row for each contact with something in a bucket, in name order. A contact with no name is refused. */
 function contactsOf(
   aged: readonly Aged[],
   names: ReadonlyMap<RemoteId, string>,
@@ -141,7 +191,11 @@ function contactsOf(
       : [{ contactId, contactName, amounts, total }];
   });
   return rows.length === ids.length
-    ? ok(rows.toSorted((a, b) => a.contactName.localeCompare(b.contactName)))
+    ? ok(
+        rows
+          .filter(({ amounts }) => amounts.some(amount => amount !== 0))
+          .toSorted((a, b) => a.contactName.localeCompare(b.contactName)),
+      )
     : err(createError('response_invalid'));
 }
 
@@ -171,8 +225,8 @@ function layout(source: Layout, aged: readonly Aged[]): Result<AgedReport> {
 }
 
 /**
- * The aged report a vendor made, laid out like a computed one. Contacts with nothing owed are left
- * out. Another number of buckets, or two rows for one contact, is refused.
+ * The aged report a vendor made, laid out like a computed one. Another number of buckets, or two
+ * rows for one contact, is refused.
  */
 export function agedFromVendor(source: GivenAgingSource): Result<AgedReport> {
   const { contacts } = source;
