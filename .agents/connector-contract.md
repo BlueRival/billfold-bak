@@ -328,8 +328,7 @@ fixture under test is not a company. The `company` fixtures themselves, and chec
    the handle return. For `session` and `credentials`, which are opaque, the host's documentation says not to read them.
    For each adapter the suite runs each of its fixtures and reads every text in what the handle gives, and in its
    capabilities. A text fails when it holds one of those texts with no letter or digit right before or after it. The
-   texts of error fixtures are the texts in their answers. The connector does not see the vendor codes that core logs,
-   so the texts of error fixtures stand for them.
+   texts of error fixtures are the texts in their answers, which hold the vendor codes too.
 8. Adapters given fixtures of the same record return the same id for it. The suite runs each fixture of `get`, `list`,
    `create`, `update` or `void` with a success answer, and compares the ids of the records each gives, in order, with
    those of the same `<object>/<case>.json` in the first adapter folder that has it.
