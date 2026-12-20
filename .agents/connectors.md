@@ -59,6 +59,19 @@ Default limits below are starting values in each adapter. The `limits` argument 
   give the parent's type; whether to send a default sub type for every type (Intuit picks one, for example Travel for
   Expense); the fault element names are not yet mapped to unified paths; fault 2010 ("invalid or unsupported
   property") came back for a missing parent and for deactivating one sub-account, and stays `internal`.
+- Contact writes (sandbox calls, 2026-12-20): create posts a Customer when `isCustomer` is true, else a Vendor. name,
+  companyName, firstName, lastName, email, phone and website are written on create and update (DisplayName, CompanyName,
+  GivenName, FamilyName, PrimaryEmailAddr.Address, PrimaryPhone.FreeFormNumber, WebAddr.URI). Addresses are written on
+  create only: a billing address as BillAddr, a shipping address as ShipAddr. A vendor has no ShipAddr and one sent is
+  dropped without an error, so the connector refuses a vendor's shipping address, and a second address of one kind,
+  with `unsupported` on `addresses.<n>.kind`. Update is a sparse update. Faults: 6240 (a name another customer, vendor
+  or employee has) is `rejected`/`duplicate_name`; 2040 (a colon in the name) and 2210 (an email address without @ and
+  a dot) are `rejected`/`other`. A stale SyncToken on a vendor answers 400 with an empty code and a message that starts
+  with `StaleObjectError`; it is `conflict`.
+- Unsettled for contact writes: changing addresses on update (an address sent replaces the whole address, and an
+  address cannot be removed: `ShipAddr: null` is ignored and `{}` leaves the old Id and Line1); whether the vendor's
+  AcctNum and TaxIdentifier become `accountNumber` and `taxNumber`; whether to send CurrencyRef on create in a
+  multicurrency company (it cannot change after it is set).
 
 ## 2. Xero (`xero`)
 
