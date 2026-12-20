@@ -83,6 +83,10 @@ function unwritten({ path, table, write, members }: Group): readonly Issue[] {
       ];
 }
 
+/** The parts of a request that a value can change. Headers are left out: they carry the token and the clock. */
+const partsOf = ({ requests }: Sent): readonly string[] =>
+  requests.map(({ method, url, body }) => `${method} ${url} ${body}`);
+
 /** Whether the requests stay the same when one value changes. False when the handle refuses every change. */
 async function staysSame(
   subject: Subject,
@@ -102,7 +106,9 @@ async function staysSame(
     }),
   );
   const first = tries.find(({ outcome }) => outcome.ok);
-  return first !== undefined && isDeepStrictEqual(first.bodies, base.bodies);
+  return (
+    first !== undefined && isDeepStrictEqual(partsOf(first), partsOf(base))
+  );
 }
 
 async function unchanged(

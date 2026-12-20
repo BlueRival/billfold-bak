@@ -317,6 +317,40 @@ const mute = (adapter: Adapter): Adapter => {
       };
 };
 
+/** Sends the email of a contact that it creates in the address of the request, not in its body. */
+const addressed = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const create = contact?.create?.bind(contact);
+  return contact === undefined || create === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            create: async (ctx, { email, ...rest }) =>
+              await create(
+                {
+                  ...ctx,
+                  http: {
+                    json: async (request, schema, classify) =>
+                      await ctx.http.json(
+                        { ...request, url: `${request.url}/${email ?? ''}` },
+                        schema,
+                        classify,
+                      ),
+                    text: async (request, classify) =>
+                      await ctx.http.text(request, classify),
+                  },
+                },
+                rest,
+              ),
+          },
+        },
+      };
+};
+
 /** Puts the id of the adapter in the name of a contact it reads. */
 const chatty = (adapter: Adapter): Adapter => {
   const { contact } = adapter.objects;
@@ -657,6 +691,17 @@ describe('the connector contract suite on faults', () => {
         message:
           'The requests it sends stay the same when these fields change: email.',
       },
+    ]);
+  });
+
+  it('takes a field that changes only the address of a request as written', async () => {
+    const faults = await runConnectorContract({
+      module: { addressedBooks: changed(addressed) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults.map(({ message }) => message.split('.')[0])).toEqual([
+      'No request it sends has the body in `request`',
     ]);
   });
 
