@@ -55,6 +55,17 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Unsettled: whether the plain TaxCode query ever answers with inactive codes (the connector filters them by
   `Active` either way), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (settled only by a company with such a
   code; until then those codes are left out).
+- Tax rates of lines and items: a line's `TaxCodeRef` is its `taxRateId`. On a US line it is TAX or NON, and TAX
+  stands for the document's `TxnTaxDetail.TxnTaxCodeRef` (the XSD: the US model has "a single tax code for the entire
+  transaction"); a TAX line of a document without one has no tax rate. An item's `SalesTaxCodeRef` and
+  `PurchaseTaxCodeRef` are its side's `taxRateId`, apart from TAX. A US item names neither; one that is not `Taxable`
+  has the sales tax rate NON. Journal lines carry `TaxCodeRef` only outside the US and Canada (the XSD). An account's
+  `TaxCodeRef` is QuickBooks Desktop only (Product: QBW), so `taxRateId` is not read for accounts.
+- Settled by sandbox calls on 2026-12-20 (a US company): lines name only TAX or NON; invoices and estimates carry
+  `TxnTaxCodeRef` on most TAX documents; bills, expenses and vendor credits are all NON; journal lines, items and
+  accounts carry no tax code. Of the sales lines of items that are not `Taxable`, 31 were NON and 7 TAX, so `Taxable`
+  is the item's default, not a rule for its lines.
+- Unsettled until a company outside the US is available: the codes items, lines and journal lines name there.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native for all six. Ledger lines from the General Ledger report (or TransactionList detail) for the
   computed cross-check.
