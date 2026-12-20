@@ -436,7 +436,7 @@ describe('the connector contract suite on faults', () => {
       {
         path: 'fixtures/v1/contact/created.json',
         message:
-          'No request it sends has the body in `request`. It sends: {"name":"Ada","is_customer":true,"is_vendor":false,"company_name":"Ada and Sons","first_name":"Ada","last_name":"Lovelace","phone":"555-0100","website":"https://example.test","tax_number":"TX-1","currency":"EUR","addresses":[{"kind":"billing","line1":"1 Main Street","line2":"Unit 2","line3":"Back door","city":"Cork","region":"Munster","postal_code":"T12","country":"Ireland","country_code":"IE"}]}.',
+          'No request it sends has the body in `request`. It sends: {"name":"Ada","is_customer":true,"is_vendor":false,"company_name":"Ada and Sons","first_name":"Ada","last_name":"Lovelace","phone":"555-0100","tax_number":"TX-1","currency":"EUR","addresses":[{"kind":"billing","line1":"1 Main Street","line2":"Unit 2","line3":"Back door","city":"Cork","region":"Munster","postal_code":"T12","country":"Ireland","country_code":"IE"}]}.',
       },
       {
         path: 'fixtures/v1/contact/created.json',
@@ -498,6 +498,11 @@ describe('the connector contract suite on faults', () => {
       fixtures: 'test/contract/fixtures/full-books',
     });
     expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/archived.json',
+        message:
+          'It gives these ids: 8. The same fixture of adapter v2 gives these: 7.',
+      },
       {
         path: 'fixtures/v1/contact/renamed.json',
         message:

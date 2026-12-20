@@ -57,6 +57,9 @@ const POSTED = new Set<ObjectType>([
   'journal_entry',
 ]);
 
+// A setup record is archived, or brought back, by an update of its status.
+const ARCHIVED = new Set<ObjectType>(['account', 'contact', 'item']);
+
 const isWithin = (field: string, parent: string): boolean =>
   field === parent || field.startsWith(`${parent}.`);
 
@@ -69,9 +72,14 @@ function entryOf(
   const table = listFields(type).map((name): [string, FieldCapability] => {
     const read = !without.some(parent => isWithin(name, parent));
     const isWritten = read && !READ_ONLY.has(name);
-    const can = (operation: Operation): 'optional' | 'unsupported' =>
-      isWritten && operations.includes(operation) ? 'optional' : 'unsupported';
-    const usual = { read, create: can('create'), update: can('update') };
+    const isArchive = name === 'status' && ARCHIVED.has(type);
+    const can = (
+      operation: Operation,
+      is = isWritten,
+    ): 'optional' | 'unsupported' =>
+      is && operations.includes(operation) ? 'optional' : 'unsupported';
+    const update = can('update', isWritten || isArchive);
+    const usual = { read, create: can('create'), update };
     return [name, { ...usual, ...fields[name] }];
   });
   return {
@@ -279,9 +287,22 @@ function seed(books: FakeBooks): FakeSystem['ids'] {
     name: 'Department',
     kind: 'department',
   }).id;
+  const income = account('Sales', 'income');
+  add('item', {
+    name: 'Service',
+    type: 'service',
+    sales: { unitPrice: '10', accountId: income },
+  });
+  // The newest item is counted, and the fake refuses a line of it.
+  add('item', {
+    name: 'Stock',
+    type: 'inventory',
+    sales: { unitPrice: '10', accountId: income },
+    quantityOnHand: '5',
+  });
   return {
     bank: account('Checking', 'bank'),
-    income: account('Sales', 'income'),
+    income,
     expense: account('Office', 'expense'),
     receivable: account('Receivable', 'accounts_receivable'),
     payable: account('Payable', 'accounts_payable'),
@@ -362,9 +383,17 @@ export function fullBooks(): FakeSystem {
   });
 }
 
+const WRITE = { read: true, create: 'optional', update: 'optional' } as const;
+const NO_WRITE = {
+  ...WRITE,
+  create: 'unsupported',
+  update: 'unsupported',
+} as const;
+
 const SMALL: Operations = {
   account: READS,
   contact: [...READS, 'create', 'update'],
+  item: READS,
   invoice: [...READS, 'create', 'void'],
 };
 
@@ -377,14 +406,32 @@ export function smallBooks(): FakeSystem {
     contact: {
       ...none,
       without: ['version', 'accountNumber'],
-      fields: { name: { maxLength: 24 } },
+      fields: {
+        name: { maxLength: 24 },
+        isCustomer: { update: 'unsupported' },
+        isVendor: { update: 'unsupported' },
+      },
+      cases: [
+        { when: { isCustomer: true }, fields: { website: NO_WRITE } },
+        {
+          when: { isVendor: true },
+          fields: { 'addresses.kind': { ...WRITE, values: ['billing'] } },
+        },
+      ],
     },
     invoice: {
       ...none,
       createModes: ['posted'],
-      without: ['version', 'lines.tracking', 'lines.taxRateId', 'lines.itemId'],
+      // A line names what it is for by its item only.
+      without: [
+        'version',
+        'lines.tracking',
+        'lines.taxRateId',
+        'lines.accountId',
+      ],
       fields: {
         dueDate: { create: 'required' },
+        'lines.itemId': { create: 'required' },
         taxMode: { values: ['exclusive', 'none'] },
       },
     },

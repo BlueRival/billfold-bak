@@ -3,6 +3,7 @@
 import type { ErrorCode } from '../../model/errors';
 import { Operation } from '../../model/operations';
 import type { Result } from '../../model/result';
+import { tableFor } from '../../runtime/enforce';
 import type { Write } from '../../runtime/enforce';
 import { placesOf } from '../../runtime/places';
 import type { Part } from './parts';
@@ -45,7 +46,13 @@ async function checkOperations(subject: Subject): Promise<void> {
 interface Trial {
   /** With every field, also those that cannot be written. */
   readonly sample: Fields;
+  /** The fields of the sample. */
   readonly fields: ReadonlySet<string>;
+  /** What of the sample is sent, and its fields. */
+  readonly sent: Fields;
+  readonly sentFields: ReadonlySet<string>;
+  /** The table of what is sent, with the cases it matches, as core applies them. */
+  readonly table: Table;
 }
 
 interface Trials {
@@ -54,23 +61,39 @@ interface Trials {
   readonly trials: readonly Trial[];
 }
 
+const fieldsIn = (record: Fields): ReadonlySet<string> =>
+  new Set(placesOf(record).map(place => place.field));
+
 function trialsOf(subject: Subject, write: Write): Trials {
   const { session, type, table } = subject;
-  const samples = SAMPLES[type].map(make => toFields(make(session.draftKit)));
-  const trials = samples
-    .filter(
-      sample => refusedIn(keep(sample, table, write), subject).length === 0,
-    )
-    .map(sample => ({
-      sample,
-      fields: new Set(placesOf(sample).map(place => place.field)),
-    }));
+  const trials = SAMPLES[type]
+    .map(make => toFields(make(session.draftKit)))
+    .map(sample => {
+      const sent = keep(sample, table, write);
+      const fields = fieldsIn(sample);
+      const own = tableFor(table, sent);
+      return { sample, fields, sent, sentFields: fieldsIn(sent), table: own };
+    })
+    .filter(({ sent }) => refusedIn(sent, subject).length === 0);
   return { write, trials };
 }
 
-/** The first sample that has a field. */
-const sampleWith = ({ trials }: Trials, field: string): Fields | undefined =>
-  trials.find(({ fields }) => fields.has(field))?.sample;
+/** Each field of the type, with the record of the first trial that is wrong in it. */
+function wrongIn(
+  { table }: Subject,
+  { trials }: Trials,
+  recordOf: (field: string, trial: Trial) => Fields | undefined,
+): readonly (readonly [string, Fields])[] {
+  return Object.keys(table.fields).flatMap(field => {
+    for (const trial of trials) {
+      const record = recordOf(field, trial);
+      if (record !== undefined) {
+        return [[field, record] as const];
+      }
+    }
+    return [];
+  });
+}
 
 /** A record that must be refused, because of one field. */
 interface Wrong {
@@ -98,8 +121,8 @@ const parentOf = (field: string): string =>
 const isWithin = (field: string, parent: string): boolean =>
   field === parent || field.startsWith(`${parent}.`);
 
-/** The table of a connection that can write one more field, with everything in it. */
-function widen(table: Table, field: string): Table {
+/** The table of one record that can write one more field, with everything in it. */
+function widen({ cases: _cases, ...table }: Table, field: string): Table {
   const fields = Object.entries({ ...table.fields }).map(([name, one]) => {
     const wider = { ...one, create: 'optional', update: 'optional' } as const;
     return [name, isWithin(name, field) ? wider : one] as const;
@@ -109,68 +132,74 @@ function widen(table: Table, field: string): Table {
 
 /** Tries each field that cannot be written, where the record or list around it can be. */
 async function checkFields(subject: Subject, trials: Trials): Promise<void> {
-  const { table } = subject;
   const { write } = trials;
-  const isOpen = (field: string): boolean =>
+  const isOpen = (table: Table, field: string): boolean =>
     field === '' || canWrite(table.fields, field, write);
-  const unlisted = Object.keys(table.fields).filter(
-    field => !isOpen(field) && isOpen(parentOf(field)),
+  // The field may be one that a case names, so what is sent is kept by the cases it then matches.
+  const wrongWith = (sample: Fields, table: Table, field: string): Fields => {
+    const first = keep(sample, widen(table, field), write);
+    return keep(first, widen(tableFor(subject.table, first), field), write);
+  };
+  const found = wrongIn(subject, trials, (field, { sample, fields, table }) =>
+    fields.has(field) && !isOpen(table, field) && isOpen(table, parentOf(field))
+      ? wrongWith(sample, table, field)
+      : undefined,
   );
-  for (const field of unlisted) {
-    const sample = sampleWith(trials, field);
-    if (sample !== undefined) {
-      const record = keep(sample, widen(table, field), write);
-      await refuse(subject, { write, field, record });
-    }
+  for (const [field, record] of found) {
+    await refuse(subject, { write, field, record });
   }
 }
 
 /** Tries a text that is one longer than its field can hold. */
 async function checkLengths(subject: Subject, trials: Trials): Promise<void> {
-  const { table } = subject;
   const { write } = trials;
-  for (const [field, { maxLength }] of Object.entries({ ...table.fields })) {
-    const sample = sampleWith(trials, field);
-    if (
-      maxLength !== undefined &&
-      canWrite(table.fields, field, write) &&
-      sample !== undefined
-    ) {
-      const long = 'x'.repeat(maxLength + 1);
-      const record = change(keep(sample, table, write), place =>
-        place.field === field ? long : place.value,
-      );
-      await refuse(subject, { write, field, record });
-    }
+  const found = wrongIn(
+    subject,
+    trials,
+    (field, { sent, sentFields, table }) => {
+      const most = table.fields[field]?.maxLength;
+      const long = 'x'.repeat(Number(most) + 1);
+      return most !== undefined && sentFields.has(field)
+        ? change(sent, place => (place.field === field ? long : place.value))
+        : undefined;
+    },
+  );
+  for (const [field, record] of found) {
+    await refuse(subject, { write, field, record });
   }
 }
 
 /** Leaves out each field that this connection needs. */
 async function checkRequired(subject: Subject, trials: Trials): Promise<void> {
-  const { table } = subject;
-  for (const [field, { create }] of Object.entries({ ...table.fields })) {
-    const sample = sampleWith(trials, field);
-    if (create === 'required' && sample !== undefined) {
-      const record = change(keep(sample, table, 'create'), place =>
-        place.field === field ? undefined : place.value,
-      );
-      // The second code is for a field that every connection needs.
-      const codes = ['unsupported', 'validation_failed'] as const;
-      await refuse(subject, { write: 'create', field, record, codes });
-    }
+  const found = wrongIn(
+    subject,
+    trials,
+    (field, { sent, sentFields, table }) =>
+      table.fields[field]?.create === 'required' && sentFields.has(field)
+        ? change(sent, place =>
+            place.field === field ? undefined : place.value,
+          )
+        : undefined,
+  );
+  // The second code is for a field that every connection needs.
+  const codes = ['unsupported', 'validation_failed'] as const;
+  for (const [field, record] of found) {
+    await refuse(subject, { write: 'create', field, record, codes });
   }
 }
 
 async function checkCurrency(subject: Subject, trials: Trials): Promise<void> {
-  const { session, table } = subject;
-  const field = 'currency';
-  const sample = sampleWith(trials, field);
-  const isHomeOnly =
-    session.can.currencies === 'home_only' &&
-    canWrite(table.fields, field, 'create');
-  if (isHomeOnly && sample !== undefined) {
-    const foreign = session.kit.home === 'EUR' ? 'USD' : 'EUR';
-    const record = { ...keep(sample, table, 'create'), currency: foreign };
+  const { session } = subject;
+  if (session.can.currencies !== 'home_only') {
+    return;
+  }
+  const foreign = session.kit.home === 'EUR' ? 'USD' : 'EUR';
+  const found = wrongIn(subject, trials, (field, { sent, sentFields }) =>
+    field === 'currency' && sentFields.has(field)
+      ? { ...sent, currency: foreign }
+      : undefined,
+  );
+  for (const [field, record] of found) {
     await refuse(subject, { write: 'create', field, record });
   }
 }
