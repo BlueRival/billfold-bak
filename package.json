@@ -67,6 +67,9 @@
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
+  "workspaces": [
+    "connectors/*"
+  ],
   "scripts": {
     "build": "node bin/build.mts",
     "format": "prettier --write .",
