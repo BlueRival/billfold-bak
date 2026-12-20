@@ -1,6 +1,7 @@
 import type { RecordType } from '../../model/objects';
 import type { Connection } from '../../runtime/connection';
 import type { Issue } from '../../runtime/enforce';
+import { archiveMade } from './archive';
 import { Findings } from './findings';
 import { checkLedger, checkReads, listAll, nextRun } from './reads';
 import { checkErrors, checkNoLedger, checkUnlisted } from './refusals';
@@ -70,5 +71,6 @@ export async function runClientSuite({
   const session = new Session({ books, home: company.homeCurrency, findings });
   await load(session);
   await checkAll(session);
+  await archiveMade(session, TYPES);
   return findings.issues;
 }

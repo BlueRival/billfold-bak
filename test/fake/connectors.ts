@@ -57,6 +57,9 @@ const POSTED = new Set<ObjectType>([
   'journal_entry',
 ]);
 
+// A setup record is archived, or brought back, by an update of its status.
+const ARCHIVED = new Set<ObjectType>(['account', 'contact', 'item']);
+
 const isWithin = (field: string, parent: string): boolean =>
   field === parent || field.startsWith(`${parent}.`);
 
@@ -69,9 +72,14 @@ function entryOf(
   const table = listFields(type).map((name): [string, FieldCapability] => {
     const read = !without.some(parent => isWithin(name, parent));
     const isWritten = read && !READ_ONLY.has(name);
-    const can = (operation: Operation): 'optional' | 'unsupported' =>
-      isWritten && operations.includes(operation) ? 'optional' : 'unsupported';
-    const usual = { read, create: can('create'), update: can('update') };
+    const isArchive = name === 'status' && ARCHIVED.has(type);
+    const can = (
+      operation: Operation,
+      is = isWritten,
+    ): 'optional' | 'unsupported' =>
+      is && operations.includes(operation) ? 'optional' : 'unsupported';
+    const update = can('update', isWritten || isArchive);
+    const usual = { read, create: can('create'), update };
     return [name, { ...usual, ...fields[name] }];
   });
   return {

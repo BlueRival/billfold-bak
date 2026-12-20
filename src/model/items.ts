@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Decimal, RemoteId } from './primitives';
-import { SetupMeta } from './shared';
+import { SetupChange, SetupMeta } from './shared';
 
 export const ItemType = z.enum(['inventory', 'non_inventory', 'service']);
 export type ItemType = z.infer<typeof ItemType>;
@@ -39,5 +39,8 @@ export type Item = z.infer<typeof Item>;
 export const ItemCreate = z.strictObject(ItemFields).readonly();
 export type ItemCreate = z.infer<typeof ItemCreate>;
 
-export const ItemUpdate = z.strictObject(ItemFields).exactPartial().readonly();
+export const ItemUpdate = z
+  .strictObject({ ...ItemFields, ...SetupChange })
+  .exactPartial()
+  .readonly();
 export type ItemUpdate = z.infer<typeof ItemUpdate>;

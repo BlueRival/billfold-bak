@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CurrencyCode } from './primitives';
-import { Address, SetupMeta } from './shared';
+import { Address, SetupChange, SetupMeta } from './shared';
 
 const ContactFields = {
   /** The name to show. */
@@ -31,7 +31,7 @@ export const ContactCreate = z.strictObject(ContactFields).readonly();
 export type ContactCreate = z.infer<typeof ContactCreate>;
 
 export const ContactUpdate = z
-  .strictObject(ContactFields)
+  .strictObject({ ...ContactFields, ...SetupChange })
   .exactPartial()
   .readonly();
 export type ContactUpdate = z.infer<typeof ContactUpdate>;
