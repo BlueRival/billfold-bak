@@ -271,6 +271,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
     with TaxType NONE on the lines that name none, else `NoTax`. Under the default, NoTax, Xero refused a taxed line
     and read OUTPUT back as NONE (live run). A draft sent Exclusive was accepted and kept each `LineAmount`, which is
     the amount posted to the account, as the unified line amount is (sandbox call).
+  - Delete reads the journal first and answers its `not_found`, then posts Status DELETED. Xero answers the deleted
+    draft, which reads as not found, so only that answer's `not_found` is success, as for documents (#131).
 - Deleted records, decided 2026-12-20 (#85):
   - Invoices, bills, credit notes, vendor credits and manual journals list their deleted records. Each asks its list
     endpoint for `where=<type filter> AND Status=="DELETED"` (manual journals: `Status=="DELETED"`), with paging and
