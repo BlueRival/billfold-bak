@@ -154,6 +154,38 @@ describe('checkConnector', () => {
     ]);
   });
 
+  it('finds a case that names a field that does not exist', () => {
+    const cases = [
+      { when: { status: 'active' }, fields: { name: READ } },
+      { when: { colour: 'red' }, fields: { size: READ } },
+    ];
+    const account = entry('account', { cases });
+    expect(
+      pathsOf(adapter({ account }, { objects: { account: LIST } })),
+    ).toEqual([
+      'adapters.0.capabilities.objects.account.cases.1.when.colour',
+      'adapters.0.capabilities.objects.account.cases.1.fields.size',
+    ]);
+  });
+
+  it('finds a field that goes with one that is not beside it', () => {
+    const { fields } = entry('invoice');
+    const pair = { ...READ, excludes: ['lines.amount', 'memo'] };
+    const invoice = entry('invoice', {
+      fields: {
+        ...fields,
+        'lines.itemId': pair,
+        memo: { ...READ, needs: ['size'] },
+      },
+    });
+    expect(
+      pathsOf(adapter({ invoice }, { objects: { invoice: LIST } })),
+    ).toEqual([
+      'adapters.0.capabilities.objects.invoice.fields.memo.needs.0',
+      'adapters.0.capabilities.objects.invoice.fields.lines.itemId.excludes.1',
+    ]);
+  });
+
   it('finds a check of versions where nothing can be updated', () => {
     const account = entry('account', { optimisticConcurrency: true });
     expect(

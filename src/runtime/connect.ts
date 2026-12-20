@@ -40,11 +40,14 @@ export interface ConnectArguments extends ServiceOptions {
   readonly limits?: readonly LimitRule[];
   /** Pass the same one to each handle that shares an account or an app. */
   readonly limiter?: Limiter;
+  /** How long a request may take, in milliseconds, when its connector sets no time for it. 30 s by default. */
+  readonly timeoutMs?: number;
 }
 
 const CheckedHere = z.object({
   updateCredentials: z.instanceof(Function),
   limits: z.array(LimitRule).exactOptional(),
+  timeoutMs: z.int().positive().exactOptional(),
 });
 
 function checkUse(args: ConnectArguments): void {
@@ -108,7 +111,7 @@ async function open(
   args: ConnectArguments,
   services: Services,
 ): Promise<Result<Connection>> {
-  const { connector, options, companyId, limits } = args;
+  const { connector, options, companyId, limits, timeoutMs } = args;
   const configured = configure(connector, options);
   if (!configured.ok) {
     return configured;
@@ -128,6 +131,7 @@ async function open(
     tenant,
     owner: { connectorId: id, tenant: companyId, grant: payload.grantId, app },
     ...(limits === undefined ? {} : { rules: limits }),
+    timeoutMs,
     limiter: args.limiter ?? createMemoryLimiter(services.clock),
     services,
   });

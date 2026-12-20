@@ -1,8 +1,14 @@
 import { z } from 'zod';
 import type { JsonValue } from '../../contract/http';
 import type { ObjectCapabilities } from '../../model/operations';
+import { tableFor } from '../../runtime/enforce';
 import type { Issue, Write } from '../../runtime/enforce';
-import { partsOf, placesOf } from '../../runtime/places';
+import {
+  fieldsOf,
+  join as joinField,
+  partsOf,
+  placesOf,
+} from '../../runtime/places';
 import type { Place } from '../../runtime/places';
 
 /** A record of any type. */
@@ -50,7 +56,10 @@ export function change(
 }
 
 /** What a table says can be written of one type of record. */
-export type Table = Pick<ObjectCapabilities, 'fields' | 'createModes'>;
+export type Table = Pick<
+  ObjectCapabilities,
+  'fields' | 'cases' | 'createModes'
+>;
 
 export function canWrite(table: Table, field: string, write: Write): boolean {
   const can = table.fields[field]?.[write] ?? 'unsupported';
@@ -63,20 +72,38 @@ function fit({ value, field }: Place, { fields }: Table): JsonValue {
   return typeof value === 'string' ? value.slice(-most) : value;
 }
 
+/** An object without the fields that its other fields exclude. Other values stay as they are. */
+function apartFrom(value: JsonValue, field: string, { fields }: Table) {
+  const own = fieldsOf(value);
+  if (own === undefined) {
+    return value;
+  }
+  const out = new Set(
+    Object.keys(own).flatMap(
+      name => fields[joinField(field, name)]?.excludes ?? [],
+    ),
+  );
+  return Object.fromEntries(
+    Object.entries(own).filter(([name]) => !out.has(joinField(field, name))),
+  );
+}
+
 /** Leaves out of a record what cannot be written, and shortens texts that are too long. */
-export function keep(record: Fields, table: Table, write: Write): Fields {
-  return change(record, place => {
+export function keep(record: Fields, all: Table, write: Write): Fields {
+  const table = tableFor(all, record);
+  const kept = change(record, place => {
     const { value, field } = place;
     if (field === 'post') {
       return write === 'create' ? value : undefined;
     }
     if (canWrite(table, field, write)) {
-      return fit(place, table);
+      return apartFrom(fit(place, table), field, table);
     }
     // A new record needs each of its lists, so one that cannot be written is empty.
     const isNeeded = write === 'create' || field.includes('.');
     return Array.isArray(value) && isNeeded ? [] : undefined;
   });
+  return Fields.parse(apartFrom(kept, '', table));
 }
 
 // Two ways to write one number, such as 10 and 10.00, are the same value.
@@ -102,8 +129,9 @@ const show = (value: JsonValue | undefined): string =>
 export function findDifferences(
   written: Fields,
   read: Fields,
-  { fields }: Table,
+  table: Table,
 ): readonly Issue[] {
+  const { fields } = tableFor(table, written);
   const found = new Map(placesOf(read).map(({ path, value }) => [path, value]));
   return placesOf(written)
     .filter(({ field }) => fields[field]?.read === true)

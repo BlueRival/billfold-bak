@@ -6,6 +6,7 @@ import type { Place } from './places';
 
 export type Issue = NonNullable<BillfoldError['issues']>[number];
 export type Write = 'create' | 'update';
+type Fields = Readonly<Record<string, JsonValue>>;
 
 interface Table {
   readonly can: ObjectCapabilities;
@@ -15,6 +16,12 @@ interface Table {
 const NO_FIELD = 'This connection cannot write this field.';
 const NO_VALUE = 'This connection cannot write this value.';
 const NEEDED = 'This connection needs this field.';
+const apart = (name: string): string =>
+  `This connection cannot write this field together with ${name}.`;
+const beside = (name: string): string =>
+  `This connection needs this field together with ${name}.`;
+const nameOf = (field: string): string =>
+  field.slice(field.lastIndexOf('.') + 1);
 
 function findMissing(place: Place, { can, write }: Table): readonly Issue[] {
   const fields = fieldsOf(place.value);
@@ -23,15 +30,36 @@ function findMissing(place: Place, { can, write }: Table): readonly Issue[] {
   }
   return Object.entries(can.fields)
     .filter(([, { create }]) => create === 'required')
-    .map(([field]) => ({
-      field,
-      name: field.slice(field.lastIndexOf('.') + 1),
-    }))
+    .map(([field]) => ({ field, name: nameOf(field) }))
     .filter(({ field, name }) => field === join(place.field, name))
     .filter(
       ({ name }) => fields[name] === undefined || isEmptyList(fields[name]),
     )
     .map(({ name }) => ({ path: join(place.path, name), message: NEEDED }));
+}
+
+/** Finds the fields of one object that its other fields exclude, or need and do not have. */
+function findPairs(place: Place, { can, write }: Table): readonly Issue[] {
+  const fields = fieldsOf(place.value) ?? {};
+  const isSet = (name: string) => fields[name] !== undefined;
+  return Object.keys(fields).flatMap(name => {
+    const { excludes = [], needs = [] } =
+      can.fields[join(place.field, name)] ?? {};
+    const pairs = [
+      ...excludes
+        .map(nameOf)
+        .filter(isSet)
+        .map(other => ({ other, message: apart(name) })),
+      ...(write === 'create' ? needs : [])
+        .map(nameOf)
+        .filter(other => !isSet(other))
+        .map(other => ({ other, message: beside(name) })),
+    ];
+    return pairs.map(({ other, message }) => ({
+      path: join(place.path, other),
+      message,
+    }));
+  });
 }
 
 function checkValue(
@@ -81,13 +109,32 @@ function checkPlace(
   return { isKnown: true, issues: checkValue(place, field) };
 }
 
+/** The table of one record: the fields of each case it matches replace those of the object. */
+export function tableFor<
+  T extends Pick<ObjectCapabilities, 'fields' | 'cases'>,
+>(can: T, record: Fields): T {
+  const matched = (can.cases ?? []).filter(({ when }) =>
+    Object.entries(when).every(([name, value]) => record[name] === value),
+  );
+  return matched.length === 0
+    ? can
+    : {
+        ...can,
+        fields: Object.fromEntries(
+          [can.fields, ...matched.map(one => one.fields)].flatMap(one =>
+            Object.entries(one),
+          ),
+        ),
+      };
+}
+
 /** Finds each part of a record that this connection cannot write. */
 export function findUnsupported(
-  record: JsonValue,
+  record: Fields,
   can: ObjectCapabilities,
   write: Write,
 ): readonly Issue[] {
-  const table = { can, write };
+  const table = { can: tableFor(can, record), write };
   const issues: Issue[] = [];
   const places: Place[] = [{ value: record, field: '', path: '' }];
   // The list grows while it is walked, until every part has had its turn.
@@ -95,7 +142,7 @@ export function findUnsupported(
     const found = checkPlace(place, table);
     issues.push(...found.issues);
     if (found.isKnown) {
-      issues.push(...findMissing(place, table));
+      issues.push(...findMissing(place, table), ...findPairs(place, table));
       places.push(...partsOf(place));
     }
   }
