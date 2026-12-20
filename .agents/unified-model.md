@@ -392,6 +392,8 @@ export const FieldCapability = z.object({
   update: z.enum(['optional', 'unsupported']),
   maxLength: z.number().int().positive().optional(),         // text fields, when there is a limit
   values: z.array(z.string()).readonly().optional(),         // enum fields, when only some values can be written
+  excludes: z.array(z.string()).readonly().optional(),       // paths of fields beside it that cannot be written with it
+  needs: z.array(z.string()).readonly().optional(),          // paths of fields beside it that a new record must have with it
 }).readonly();
 
 // Narrower entries for the records that have every value in `when`, for example the contacts that are vendors.
@@ -438,6 +440,12 @@ What a host can rely on:
   where a vendor keeps a billing address only, and only a vendor has an account number, lists both kinds of address and
   the account number for the object, with the cases `{ when: { isVendor: true }, fields: { 'addresses.kind': ... values
   ['billing'] } }` and `{ when: { isCustomer: true }, fields: { accountNumber: ... unsupported } }`.
+- Where one field of an object rules out another of the same object, or needs it, `excludes` and `needs` say so. They
+  name fields beside it: the same parent, such as `lines.quantity` for `lines.accountId`. They apply to each object
+  that has the field set, such as each line on its own. A field it excludes is refused in a create and an update with
+  the path of the excluded field. A field it needs is checked in a create only, and is refused at its own path when it
+  is missing. Example: a system whose account lines hold no quantity, and whose item lines need one, gives
+  `lines.accountId` the entry `excludes: ['lines.quantity']` and `lines.itemId` the entry `needs: ['lines.quantity']`.
 - Core applies the cases a record matches before it checks a create, and before it checks an update whose changes have
   every field of `when`. An update that does not name them is checked against a case by the connector, which knows the
   record; it refuses with `unsupported` and the same paths core would give. A host that holds the record can match the
