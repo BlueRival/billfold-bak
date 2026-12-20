@@ -144,7 +144,30 @@ Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do 
 
 Each package has its own semantic version. Versions 0.0.x are test releases: the owner has approved publishing them as
 needed to test packaging and deployment. Version 0.1.0 is the first real release, not before M12, and is the owner's
-decision; it is published with npm provenance from CI. The release tool is proposed in M12 for the owner's approval.
+decision.
+
+Packages and tags (`bin/release/packages.mts`):
+
+- A connector's package is made from `connectors/<id>/`. Its tests, `test/connectors/<id>/` and `test/live/<id>/`,
+  belong to it too. Core is made from everything else.
+- Core is tagged `v<version>`, a connector `<id>-v<version>`. The tag rule set lets only the release bot create, move
+  or delete either form.
+- Each package has its own `CHANGELOG.md` at its root.
+
+The release path, one pull request at a time (ported from BlueRival/asc):
+
+1. A pull request declares one `change_scope` (revision, minor or major) and lists its change log entries.
+2. When an admin approves it, the release queue (`.github/workflows/release-queue.yml`) puts the branch on top of
+   `main` and adds one commit last (`bin/release/set-version.mts`). That commit raises each package the branch changes
+   from its own version on `main` and its own tags, and writes `package.json`, `package-lock.json` and the package's
+   change log. A new connector keeps the version it has. The queue merges when the required checks pass.
+3. On `main`, `.github/workflows/main.yml` tags each package whose version the merge raised (`bin/release/tags.mts`).
+4. Each tag starts `.github/workflows/release.yml`. It publishes only a tag on the merge commit of a pull request into
+   `main` (or `main_v<major>`), checks that the version below is on npm, runs every check of CI, packs the package,
+   signs its build provenance, publishes it with npm trusted publishing, and creates the GitHub release. A release of
+   core then asks the website to deploy.
+
+A connector's peer range on `billfold` is part of the code change that needs it; the release path does not rewrite it.
 
 ## 10. Documentation
 
