@@ -367,7 +367,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
     for invoices and bills, drafts included.
   - Discounts: ACCPAYCREDIT with a DiscountRate was refused (400 "The document total does not equal the sum of the
     lines."); the invoices page says discounts are for ACCREC only. Bills and vendor credits do not write
-    `lines.discountPercent`.
+    `lines.discountPercent`. A posted ACCRECCREDIT with a DiscountRate was refused the same way, with and without
+    TaxAmount and unitdp, while a draft kept it (sandbox calls, #130). Credit notes read `lines.discountPercent` and
+    do not write it.
   - Not written: memo (Xero has no document memo the connector reads).
 - Credit allocations, decided 2026-12-20 (#109):
   - Written on create only: Xero refuses an allocation in the create call ("You cannot create and allocate a credit
