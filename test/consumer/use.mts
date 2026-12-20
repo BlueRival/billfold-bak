@@ -24,7 +24,13 @@ import type {
 } from 'billfold';
 import { ConnectorManifest, encodeCursor } from 'billfold/connector';
 import type { Classifier } from 'billfold/connector';
-import { FakeClock, mockFetch, runClientSuite } from 'billfold/testkit';
+import {
+  FakeClock,
+  mockFetch,
+  runClientSuite,
+  runConnectorContract,
+} from 'billfold/testkit';
+import type { ConnectorContractSetup } from 'billfold/testkit';
 
 // The text and the numbers of a record are plain strings and numbers to a reader.
 const date: LocalDate = LocalDate.parse('2026-12-13');
@@ -132,9 +138,13 @@ export const classify: Classifier = ({ status }) =>
 
 export const nextPage = (page: number): string => encodeCursor({ v: 1, page });
 
-// A connector's tests use the testkit entry: a mock fetch, a fake clock and the client suite.
+// A connector's tests use the testkit entry: a mock fetch, a fake clock, the connector contract
+// suite and the client suite.
 export const replay = mockFetch(() => ({ status: 200, body: {} }));
 export const clock = new FakeClock();
 export const suite = async (books: Connection): Promise<number> =>
   (await runClientSuite({ open: async () => await Promise.resolve(books) }))
     .length;
+export const contract = async (
+  setup: ConnectorContractSetup,
+): Promise<number> => (await runConnectorContract(setup)).length;
