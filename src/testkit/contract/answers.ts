@@ -11,7 +11,7 @@ import type { JsonValue } from '../../contract/http';
 import type { Options } from '../../model/options';
 import { ok } from '../../model/result';
 import type { Issue } from '../../runtime/enforce';
-import { drive } from './drive';
+import { onHandle } from './drive';
 import { isSuccess } from './fixtures';
 import type { Case } from './fixtures';
 import { operate } from './operate';
@@ -93,19 +93,15 @@ export async function checkAnswer(
   one: Case,
 ): Promise<readonly Issue[]> {
   const { response } = one.fixture;
-  const driven = await drive({
-    ...subject,
-    answer: () => ({ ...response, body: textOf(response.body) }),
-    refresh: renewAnyway,
-  });
-  if (!driven.books.ok) {
-    return [
-      {
-        path: pathOf(one),
-        message: `connect gives ${driven.books.error.code}.`,
-      },
-    ];
-  }
-  const books = driven.books.value;
-  return judge(one, await driven.run(operate(books, one.object, one.fixture)));
+  const done = await onHandle(
+    {
+      ...subject,
+      answer: () => ({ ...response, body: textOf(response.body) }),
+      refresh: renewAnyway,
+    },
+    async books => await operate(books, one.object, one.fixture),
+  );
+  return done.ok
+    ? judge(one, done.value)
+    : [{ path: pathOf(one), message: `connect gives ${done.error.code}.` }];
 }

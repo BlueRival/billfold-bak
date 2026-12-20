@@ -11,6 +11,7 @@ import { checkConfigure } from './configure';
 import { connectorOf } from './exports';
 import { loadFixtures } from './fixtures';
 import type { Case, Fixtures } from './fixtures';
+import { checkPages } from './pages';
 import { checkRefresh } from './refresh';
 
 export interface ConnectorContractSetup {
@@ -66,31 +67,44 @@ function strangers(
   }));
 }
 
-/** Check 5, on each adapter. */
-async function checkRefreshes(
+type AdapterCheck = (
+  subject: Subject,
+  cases: readonly Case[],
+) => Promise<readonly Issue[]>;
+
+/** Runs a check on each adapter, with every case. */
+async function eachAdapter(
   { connector, options, configured }: Configured,
-  { cases, auth }: Fixtures,
+  cases: readonly Case[],
+  check: AdapterCheck,
 ): Promise<readonly Issue[]> {
-  const { refresh } = auth;
-  if (refresh === undefined) {
-    return [
-      {
-        path: 'fixtures/auth/refresh.json',
-        message: 'Check 5 needs this fixture.',
-      },
-    ];
-  }
   const found = await Promise.all(
     configured.adapters.map(
       async adapter =>
-        await checkRefresh(
-          { connector, options, configured, adapter },
-          cases,
-          refresh,
-        ),
+        await check({ connector, options, configured, adapter }, cases),
     ),
   );
   return found.flat();
+}
+
+/** Check 5, on each adapter. */
+async function checkRefreshes(
+  subject: Configured,
+  { cases, auth }: Fixtures,
+): Promise<readonly Issue[]> {
+  const { refresh } = auth;
+  return refresh === undefined
+    ? [
+        {
+          path: 'fixtures/auth/refresh.json',
+          message: 'Check 5 needs this fixture.',
+        },
+      ]
+    : await eachAdapter(
+        subject,
+        cases,
+        async (one, all) => await checkRefresh(one, all, refresh),
+      );
 }
 
 /** Runs every check of the connector contract on a connector package, and gives its faults. */
@@ -119,6 +133,7 @@ export async function runConnectorContract({
     ...found,
     ...(await eachCase(subject, loaded.cases, checkAnswer)),
     ...strangers(subject, loaded.cases),
+    ...(await eachAdapter(subject, loaded.cases, checkPages)),
     ...(await checkRefreshes(subject, loaded)),
     ...(await eachCase(subject, loaded.cases, checkDelay)),
   ];

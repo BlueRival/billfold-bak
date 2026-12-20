@@ -5,7 +5,7 @@ import type { Issue } from '../../runtime/enforce';
 import { LONGEST_FROM_VENDOR_MS } from '../../runtime/retry';
 import { pathOf, renewAnyway, textOf } from './answers';
 import type { Subject } from './answers';
-import { drive } from './drive';
+import { onHandle } from './drive';
 import type { Case } from './fixtures';
 import { operate } from './operate';
 
@@ -47,20 +47,20 @@ async function gapsOf(subject: Subject, one: Case): Promise<readonly number[]> {
   const { response } = one.fixture;
   const gaps: number[] = [];
   let last: number | undefined = undefined;
-  const driven = await drive({
-    ...subject,
-    answer: (_request, now) => {
-      if (last !== undefined) {
-        gaps.push(now - last);
-      }
-      last = now;
-      return { ...response, body: textOf(response.body) };
+  await onHandle(
+    {
+      ...subject,
+      answer: (_request, now) => {
+        if (last !== undefined) {
+          gaps.push(now - last);
+        }
+        last = now;
+        return { ...response, body: textOf(response.body) };
+      },
+      refresh: renewAnyway,
     },
-    refresh: renewAnyway,
-  });
-  if (driven.books.ok) {
-    await driven.run(operate(driven.books.value, one.object, one.fixture));
-  }
+    async books => await operate(books, one.object, one.fixture),
+  );
   return gaps;
 }
 

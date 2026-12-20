@@ -6,7 +6,7 @@ import type { Answer } from '../fetch';
 import type { Issue } from '../../runtime/enforce';
 import { pathOf, textOf } from './answers';
 import type { Subject } from './answers';
-import { drive } from './drive';
+import { onHandle } from './drive';
 import { isSuccess } from './fixtures';
 import type { AuthFixture, Case } from './fixtures';
 import { operate } from './operate';
@@ -73,13 +73,9 @@ export async function checkRefresh(
     return [];
   }
   const probe = new Probe(subject.configured.auth, refresh, one);
-  const driven = await drive({
-    ...subject,
-    refresh: probe.refresh,
-    answer: probe.answer,
-  });
-  if (driven.books.ok) {
-    await driven.run(operate(driven.books.value, one.object, one.fixture));
-  }
+  await onHandle(
+    { ...subject, refresh: probe.refresh, answer: probe.answer },
+    async books => await operate(books, one.object, one.fixture),
+  );
   return probe.faults(pathOf(one));
 }

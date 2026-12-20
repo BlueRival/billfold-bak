@@ -39,12 +39,6 @@ export interface Drive {
   readonly refresh: ConnectorAuth['refresh'];
 }
 
-export interface Driven {
-  readonly books: Result<Connection>;
-  /** Waits for work on the handle. The time moves only when nothing else can. */
-  readonly run: <T>(work: Promise<T>) => Promise<T>;
-}
-
 const credentialsFor = ({ manifest }: Connector) =>
   packCredentials(
     CredentialsPayload.parse({
@@ -92,8 +86,14 @@ function onlyAdapter({
   return { ...connector, configure: () => ok(narrow) };
 }
 
-/** Opens a handle on one adapter. */
-export async function drive(setup: Drive): Promise<Driven> {
+/**
+ * Opens a handle on one adapter and does the work on it, while the fake clock moves only when
+ * nothing else can. Gives the error of `connect` when it cannot open the handle.
+ */
+export async function onHandle<T>(
+  setup: Drive,
+  work: (books: Connection) => Promise<T>,
+): Promise<Result<T>> {
   const clock = new FakeClock();
   const books = await clock.run(
     connect({
@@ -107,5 +107,5 @@ export async function drive(setup: Drive): Promise<Driven> {
       logger: mockLogger(),
     }),
   );
-  return { books, run: async work => await clock.run(work) };
+  return books.ok ? ok(await clock.run(work(books.value))) : books;
 }

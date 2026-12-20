@@ -100,6 +100,52 @@ const careless = (adapter: Adapter): Adapter => {
       };
 };
 
+/** Gives the cursor it was asked with as the next one when the answer has none. */
+const sticky = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const list = contact?.list?.bind(contact);
+  return contact === undefined || list === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            list: async (ctx, asked) => {
+              const page = await list(ctx, asked);
+              return page.ok && asked.cursor !== undefined
+                ? ok({ ...page.value, nextCursor: asked.cursor })
+                : page;
+            },
+          },
+        },
+      };
+};
+
+/** Gives no next cursor when it was asked with one. */
+const forgetful = (adapter: Adapter): Adapter => {
+  const { contact } = adapter.objects;
+  const list = contact?.list?.bind(contact);
+  return contact === undefined || list === undefined
+    ? adapter
+    : {
+        ...adapter,
+        objects: {
+          ...adapter.objects,
+          contact: {
+            ...contact,
+            list: async (ctx, asked) => {
+              const page = await list(ctx, asked);
+              return page.ok && asked.cursor !== undefined
+                ? ok({ items: page.value.items })
+                : page;
+            },
+          },
+        },
+      };
+};
+
 describe('the connector contract suite', () => {
   it('finds no fault in a connector that keeps the contract', async () => {
     const faults = await runConnectorContract({
@@ -149,7 +195,12 @@ describe('the connector contract suite on faults', () => {
       },
       { path: 'fixtures/v9', message: 'No adapter has this id.' },
       {
-        path: 'fixtures/v1/contact/invalid.json',
+        path: 'fixtures/v1/contact/alone.json',
+        message:
+          'Check 3 needs a list fixture of the same object whose page has no next cursor.',
+      },
+      {
+        path: 'fixtures/v1/contact/alone.json',
         message:
           'After a 401 it must refresh once and send the request one more time. It refreshes 1 times and sends the request 1 times in all.',
       },
@@ -186,6 +237,36 @@ describe('the connector contract suite on faults', () => {
         path: 'fixtures/v1/contact/slow.json',
         message:
           'A read must be sent again after the delay, and it is sent once.',
+      },
+    ]);
+  });
+
+  it('gives a list that does not stop after its last page', async () => {
+    const faults = await runConnectorContract({
+      module: { stickyBooks: changed(sticky) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/first-page.json',
+        message:
+          'Over two pages it must give 2 items with 2 requests and stop. It gives 2 items with 2 requests, and ends with internal.',
+      },
+    ]);
+  });
+
+  it('gives a list that does not end when its cursor comes back', async () => {
+    const faults = await runConnectorContract({
+      module: { forgetfulBooks: changed(forgetful) },
+      options,
+      fixtures: FIXTURES,
+    });
+    expect(faults).toEqual([
+      {
+        path: 'fixtures/v1/contact/first-page.json',
+        message:
+          'When the next cursor comes back again, the walk must end with internal, and it ends with no error.',
       },
     ]);
   });

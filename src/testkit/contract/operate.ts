@@ -62,3 +62,24 @@ export async function operate(
     inputOf(fixture),
   );
 }
+
+/** The objects that have a list. */
+export type Listed = Exclude<FixtureObject, 'company'>;
+
+/** Every item of a list, page after page, as the handle gives them. */
+export async function walk(
+  books: Connection,
+  object: Listed,
+  fixture: Fixture,
+): Promise<readonly Outcome[]> {
+  // Only a list whose first page came back is walked, so the input of a ledger is a valid query.
+  const items =
+    object === 'ledger_line'
+      ? books.ledgerLines.all(LedgerQuery.parse(fixture.input))
+      : partOf(books, object).all(inputOf(fixture));
+  const found: Outcome[] = [];
+  for await (const one of items) {
+    found.push(one);
+  }
+  return found;
+}
