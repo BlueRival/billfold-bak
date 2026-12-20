@@ -105,8 +105,10 @@ Layers:
    it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
    compile. `npm run test:pack` packs the package as `npm publish` would (`bin/pack-test.mts`), fails on any packed
    file that the `files` list in `package.json` does not allow and on any file that `exports` names but the package
-   lacks, installs the packed file offline into an empty project, and loads each entry point there with `import` and
-   with `require`.
+   lacks, installs the packed file into an empty project (npm takes what it can from its cache), and loads each entry
+   point there with `import` and with `require`. Then it runs there each `javascript` code block of
+   `site/pages/overview/examples/`, the examples of the website's overview page, and fails when one does not print
+   exactly its lines that start with `// ` (`bin/example-rules.mts`).
 4. Live tests (`test/live/`, `npm run test:live`): opt-in, against vendor sandboxes, need env vars named in each
    connector's README. They settle unsettled specifics and record new fixtures (scrubbed). Never run in `npm test` or
    in CI by default.
@@ -154,6 +156,19 @@ Third-party actions are pinned to a commit SHA. No secrets in CI; live tests do 
 - `.github/workflows/rerun.yml` runs the failed jobs of a CI run again when every failed job failed because GitHub
   found no runner for it, up to 3 attempts (`bin/rerun.mts`, rules in `bin/rerun-rules.mts`). Any other failure waits
   for a person.
+
+Security workflow (`.github/workflows/security.yml`), on pull request, on push to main and weekly:
+
+- `npm audit` of the lock file, failing at moderate severity or above.
+- CodeQL with the security-and-quality queries, for TypeScript and JavaScript and for the workflows.
+- Dependency review on pull requests, failing at moderate severity or above.
+- Coverage to Codecov (signed in with the workflow's OIDC token) and the SonarQube Cloud quality gate, from one test
+  run. Each runs once the repository is registered with the service and the repository variables are set:
+  `CODECOV_ENABLED` for Codecov; `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` and the secret `SONAR_TOKEN` for SonarQube
+  Cloud. `SONAR_TOKEN` is the only secret any workflow reads.
+
+The Scorecard workflow (`.github/workflows/scorecard.yml`) scores the repository on push to main, weekly, and when
+branch protection changes, publishes the score, and uploads the results to code scanning.
 
 ## 9. Release
 

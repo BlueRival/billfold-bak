@@ -22,7 +22,7 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json-summary'],
+      reporter: ['text', 'json-summary', 'lcov'],
       include: ['src/**', 'connectors/*/src/**'],
       // Every line and branch of core and of each connector is run by a test. Keep it so.
       thresholds: {

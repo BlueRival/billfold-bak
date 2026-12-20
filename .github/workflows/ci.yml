@@ -2,7 +2,17 @@ name: CI
 
 # On every pull request and every push to main. The checks of the code run on the version of
 # Node.js that .nvmrc names. The tests run on the oldest version of each line that package.json
-# allows and on the newest. Linux only: the library has no code for one operating system.
+# allows and on the newest.
+#
+# What else could change whether the code works, and what is tested for it:
+# - Operating system: Linux only. The library starts no process, handles no signal, loads no
+#   native code and touches no file. The testkit reads fixture files through node:path and
+#   node:fs, which behave the same on every POSIX system the standard lists.
+# - Processor: x64 only. Everything is JavaScript; nothing is compiled for a processor.
+# - Time zones: the dates of reports use Intl with the time zone data that ships inside Node.js,
+#   the same on every system and processor, so the Node.js versions above cover it.
+# - Browsers: none. The packages are for Node.js (engines in package.json) and use node:crypto
+#   and node:util.
 on:
   pull_request:
   push:
