@@ -80,7 +80,15 @@ type Reader = <K extends RecordType>(type: K) => Records<K>;
 
 type Read = Pick<
   Connection,
-  'accounts' | 'contacts' | 'invoices' | 'bills' | 'ledgerLines'
+  | 'accounts'
+  | 'contacts'
+  | 'invoices'
+  | 'creditNotes'
+  | 'payments'
+  | 'bills'
+  | 'vendorCredits'
+  | 'billPayments'
+  | 'ledgerLines'
 >;
 
 /** The records that the reports are computed from, which the handle also gives. */
@@ -89,7 +97,11 @@ function readingOf(caller: Caller, records: Reader): Read {
     accounts: records('account'),
     contacts: records('contact'),
     invoices: records('invoice'),
+    creditNotes: records('credit_note'),
+    payments: records('payment'),
     bills: records('bill'),
+    vendorCredits: records('vendor_credit'),
+    billPayments: records('bill_payment'),
     ledgerLines: createLedger(caller),
   };
 }
@@ -110,10 +122,6 @@ export function createConnection(caller: Caller): Connection {
     taxRates: records('tax_rate'),
     trackingCategories: records('tracking_category'),
     trackingOptions: records('tracking_option'),
-    creditNotes: records('credit_note'),
-    payments: records('payment'),
-    vendorCredits: records('vendor_credit'),
-    billPayments: records('bill_payment'),
     journalEntries: records('journal_entry'),
     company: { get: async (options = {}) => await getCompany(caller, options) },
     reports: createReports(sources, { capabilities, clock: services.clock }),

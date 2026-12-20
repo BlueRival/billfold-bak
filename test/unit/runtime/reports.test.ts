@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Clock } from '../../../src/contract/clock';
 import type { CompanyInfo } from '../../../src/model/company';
 import type { Contact } from '../../../src/model/contacts';
-import type { Invoice } from '../../../src/model/documents';
+import type { CreditNote, Invoice } from '../../../src/model/documents';
+import type { BillPayment } from '../../../src/model/payments';
 import { createError } from '../../../src/model/errors';
 import type { Capabilities } from '../../../src/model/operations';
 import { err, ok } from '../../../src/model/result';
@@ -68,6 +69,22 @@ const document = (contactId: string, balance: number): Invoice => ({
   balance,
 });
 
+const creditFor = (contactId: string, balance: number): CreditNote => {
+  const { dueDate: _, ...owed } = document(contactId, balance);
+  return { ...owed, allocations: [] };
+};
+
+const paymentFor = (contactId: string, unallocated: number): BillPayment => ({
+  id: id(`p-${contactId}`),
+  contactId: id(contactId),
+  date: day('2026-12-01'),
+  currency: company.homeCurrency,
+  amount: unallocated,
+  status: 'posted',
+  unallocated,
+  allocations: [],
+});
+
 interface Asked {
   readonly ledger: { readonly from: string; readonly to: string }[];
   readonly lists: string[];
@@ -77,7 +94,13 @@ interface Asked {
 interface Setup {
   readonly native?: Partial<NativeReader>;
   readonly company?: Result<CompanyInfo>;
-  readonly fail?: 'accounts' | 'contacts' | 'invoices' | 'ledger';
+  readonly fail?:
+    | 'accounts'
+    | 'contacts'
+    | 'invoices'
+    | 'creditNotes'
+    | 'payments'
+    | 'ledger';
   readonly reports?: Capabilities['reports'];
   readonly now?: string;
 }
@@ -161,6 +184,20 @@ function sourcesFor(setup: Setup, asked: Recorder): ReportSources {
       ),
     },
     bills: { all: listed(asked, 'bills', [ok(document('bob', 900))]) },
+    creditNotes: {
+      all: listed(
+        asked,
+        'creditNotes',
+        setup.fail === 'creditNotes' ? [failed] : [ok(creditFor('ada', 200))],
+      ),
+    },
+    payments: {
+      all: listed(asked, 'payments', setup.fail === 'payments' ? [failed] : []),
+    },
+    vendorCredits: { all: listed(asked, 'vendorCredits', []) },
+    billPayments: {
+      all: listed(asked, 'billPayments', [ok(paymentFor('bob', 100))]),
+    },
     ledgerLines: {
       all: query => {
         asked.ledger({ from: query.from, to: query.to });
@@ -319,6 +356,13 @@ describe('the reports of a connection', () => {
       'unavailable',
     );
     expect(failing.asked.lists).toEqual(['invoices:false']);
+    const lists = ['creditNotes', 'payments'] as const;
+    const later = await Promise.all(
+      lists.map(async fail =>
+        codeOf(await reportsFor({ fail }).reports.agedReceivables(today)),
+      ),
+    );
+    expect(later).toEqual(['unavailable', 'unavailable']);
     expect(
       codeOf(
         await reportsFor({ fail: 'contacts' }).reports.agedReceivables(today),
@@ -326,7 +370,7 @@ describe('the reports of a connection', () => {
     ).toBe('unavailable');
   });
 
-  it('ages invoices for receivables and bills for payables, with the names of the contacts', async () => {
+  it('ages invoices, credit notes and payments for receivables, and bills, vendor credits and bill payments for payables', async () => {
     const { reports, asked } = reportsFor();
     const owed = await reports.agedReceivables({ asOf: '2026-12-31' });
     const owing = await reports.agedPayables({ asOf: '2026-12-31' });
@@ -334,16 +378,20 @@ describe('the reports of a connection', () => {
       {
         contactId: 'ada',
         contactName: 'Ada',
-        amounts: [0, 700, 0, 0, 0],
-        total: 700,
+        amounts: [0, 500, 0, 0, 0],
+        total: 500,
       },
     ]);
     expect(owing.ok && owing.value.kind).toBe('aged_payables');
-    expect(owing.ok && owing.value.totals).toEqual([0, 900, 0, 0, 0]);
+    expect(owing.ok && owing.value.totals).toEqual([0, 800, 0, 0, 0]);
     expect(asked.lists).toEqual([
       'invoices:false',
+      'creditNotes:false',
+      'payments:false',
       'contacts:true',
       'bills:false',
+      'vendorCredits:false',
+      'billPayments:false',
       'contacts:true',
     ]);
   });
@@ -492,7 +540,7 @@ describe('the reports a vendor computes', () => {
         aged_receivables: given({
           contacts: [
             { contactId: id('bob'), amounts: [0, 0, 0, 0, 0] },
-            { contactId: id('ada'), amounts: [0, 700, 0, 0, 0] },
+            { contactId: id('ada'), amounts: [0, 500, 0, 0, 0] },
           ],
         }),
       },

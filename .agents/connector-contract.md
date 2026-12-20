@@ -303,7 +303,7 @@ contract suite runs it, so a faulty connector does not ship, and hosts do not pa
 - an object has handlers but no entry in an adapter's `capabilities.objects`, or the reverse;
 - the `fields` of an object miss a field of the unified type, or name one it does not have;
 - a report is declared with neither a handler nor the data core needs to compute it (ledger handler and account list for
-  statements; invoice or bill list, and contact list, for aging). A statement with a handler needs only the account list, and an aged report with a handler only the contact list;
+  statements; for aging, the invoice, credit note and payment lists or the bill, vendor credit and bill payment lists, and the contact list). A statement with a handler needs only the account list, and an aged report with a handler only the contact list;
 - a report lists a basis other than `accrual` and has no handler, since core computes accrual only;
 - an adapter has a report handler for a report its capabilities do not list;
 - `optimisticConcurrency` is true for an object with no `update`.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Invoice } from '../../../src/model/documents';
+import type { CreditNote, Invoice } from '../../../src/model/documents';
+import type { Payment } from '../../../src/model/payments';
 import { AgedReport } from '../../../src/model/reports';
 import { CurrencyCode, Decimal } from '../../../src/model/primitives';
 import { agedReport } from '../../../src/reports/aging';
@@ -36,17 +37,57 @@ const invoice = (
   };
 };
 
-const age = (documents: readonly Invoice[]) =>
+const credit = (
+  contact: string,
+  issueDate: string,
+  balance: number,
+  more: Partial<CreditNote> = {},
+): CreditNote => {
+  const { dueDate: _, ...owed } = invoice(contact, issueDate, balance);
+  return { ...owed, issueDate: day(issueDate), allocations: [], ...more };
+};
+
+const payment = (
+  contact: string,
+  date: string,
+  unallocated: number,
+  more: Partial<Payment> = {},
+): Payment => ({
+  id: id(`p${String(unallocated)}`),
+  contactId: id(contact),
+  date: day(date),
+  currency: company.homeCurrency,
+  amount: unallocated,
+  status: 'posted',
+  unallocated,
+  allocations: [],
+  ...more,
+});
+
+interface Open {
+  readonly credits?: readonly CreditNote[];
+  readonly payments?: readonly Payment[];
+}
+
+const age = (
+  documents: readonly Invoice[],
+  { credits = [], payments = [] }: Open = {},
+) =>
   agedReport({
     kind: 'aged_receivables',
     asOf,
     currency: company.homeCurrency,
     documents,
+    credits,
+    payments,
     names,
   });
 
-const amountsOf = (documents: readonly Invoice[]): readonly number[] => {
-  const result = age(documents);
+const amountsOf = (
+  documents: readonly Invoice[],
+  open: Open = {},
+): readonly number[] => {
+  const result = age(documents, open);
   return result.ok ? result.value.totals : [];
 };
 
@@ -119,6 +160,46 @@ describe('the aged report', () => {
         invoice('ada', '2026-12-31', 5, { status: 'void' }),
       ]),
     ).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('subtracts what is left of an open credit, aged from its issue date', () => {
+    const credits = [
+      credit('ada', due(45), 400),
+      credit('ada', due(45), 0),
+      credit('ada', due(45), 9, { status: 'draft' }),
+      credit('ada', due(45), 9, { status: 'void' }),
+    ];
+    expect(amountsOf([invoice('ada', due(45), 1000)], { credits })).toEqual([
+      0, 0, 600, 0, 0,
+    ]);
+  });
+
+  it('subtracts the unallocated part of a posted payment, aged from its date', () => {
+    const payments = [
+      payment('ada', due(10), 100),
+      payment('ada', due(10), 0),
+      payment('ada', due(10), 9, { status: 'void' }),
+      payment('ada', due(95), 1001, {
+        currency: CurrencyCode.parse('EUR'),
+        exchangeRate: Decimal.parse('1.5'),
+      }),
+    ];
+    expect(amountsOf([], { payments })).toEqual([0, -100, 0, 0, -1502]);
+  });
+
+  it('leaves out a contact with nothing in any bucket, and keeps one owed money', () => {
+    const result = age([invoice('ada', due(0), 50)], {
+      credits: [credit('ada', due(0), 50)],
+      payments: [payment('bob', due(0), 30)],
+    });
+    expect(result.ok && result.value.contacts).toEqual([
+      {
+        contactId: 'bob',
+        contactName: 'Bob',
+        amounts: [-30, 0, 0, 0, 0],
+        total: -30,
+      },
+    ]);
   });
 
   it('ages from the issue date when there is no due date', () => {

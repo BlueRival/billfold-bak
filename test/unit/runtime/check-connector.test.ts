@@ -63,7 +63,11 @@ describe('checkConnector', () => {
       {
         account: entry('account'),
         invoice: entry('invoice'),
+        credit_note: entry('credit_note'),
+        payment: entry('payment'),
         bill: entry('bill'),
+        vendor_credit: entry('vendor_credit'),
+        bill_payment: entry('bill_payment'),
         ledger_line: entry('ledger_line'),
         contact: entry('contact', { optimisticConcurrency: true }),
       },
@@ -72,7 +76,11 @@ describe('checkConnector', () => {
         objects: {
           account: LIST,
           invoice: LIST,
+          credit_note: LIST,
+          payment: LIST,
           bill: LIST,
+          vendor_credit: LIST,
+          bill_payment: LIST,
           contact: { ...LIST, update: refuse },
         },
       },
@@ -205,9 +213,14 @@ describe('checkConnector', () => {
     const handlers = { account: LIST, bill: LIST };
     expect(pathsOf(adapter(objects, { objects: handlers }, reports))).toEqual([
       'adapters.0.capabilities.reports.balance_sheet',
-      'adapters.0.capabilities.reports.aged_receivables',
-      'adapters.0.capabilities.reports.aged_receivables',
-      'adapters.0.capabilities.reports.aged_payables',
+      ...Array.from(
+        { length: 4 },
+        () => 'adapters.0.capabilities.reports.aged_receivables',
+      ),
+      ...Array.from(
+        { length: 3 },
+        () => 'adapters.0.capabilities.reports.aged_payables',
+      ),
     ]);
   });
 
