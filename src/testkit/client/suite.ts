@@ -3,6 +3,7 @@ import type { Connection } from '../../runtime/connection';
 import type { Issue } from '../../runtime/enforce';
 import { archiveMade } from './archive';
 import { Findings } from './findings';
+import type { Fields } from './record';
 import { checkLedger, checkReads, listAll, nextRun } from './reads';
 import { checkErrors, checkNoLedger, checkUnlisted } from './refusals';
 import { Session, can, subjectOf } from './session';
@@ -31,16 +32,25 @@ export interface ClientSuiteSetup {
   readonly open: () => Promise<Connection>;
 }
 
-/** Reads what the samples can name: every setup record, and what cannot be created. */
+const isInUse = ({ status }: Fields): boolean => status !== 'archived';
+
+/**
+ * Reads what the samples can name: every setup record in use, and what cannot be created. The
+ * run is numbered after the archived records too, because a system may refuse a name that an
+ * archived record holds, and each run archives what it made.
+ */
 async function load(session: Session): Promise<void> {
+  const named: Fields[] = [];
   for (const type of TYPES) {
     const subject = subjectOf(session, type);
     const isNeeded = SETUP.includes(type) || !can(subject, 'create');
     if (isNeeded && can(subject, 'list')) {
-      session.remember(type, await listAll(subject));
+      const records = await listAll(subject, { includeArchived: true });
+      session.remember(type, records.filter(isInUse));
+      named.push(...records);
     }
   }
-  session.startRun(nextRun(SETUP.flatMap(type => session.known(type))));
+  session.startRun(nextRun(named));
 }
 
 async function checkAll(session: Session): Promise<void> {
