@@ -419,6 +419,7 @@ export const ReportKind = z.enum([
 ]);
 export const ReportCapabilities = z.object({
   basis: z.array(z.enum(['accrual', 'cash'])).readonly(),
+  anyDay: z.boolean(),                                        // false: made for today only. Core sets it
 }).readonly();
 
 export const Capabilities = z.object({
