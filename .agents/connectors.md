@@ -349,6 +349,12 @@ Default limits below are starting values in each adapter. The `limits` argument 
     base, so 1/exchangeRate), taxMode (LineAmountTypes Exclusive, Inclusive, NoTax), reference (255), lines:
     description (4000), item, accountId (AccountID), quantity, unitPrice, discountPercent (DiscountRate), amount,
     taxRateId (TaxType), taxAmount, tracking by category and option ids (Xero adds the names).
+  - Under NoTax a line without a taxRateId sends TaxType NONE, decided 2026-12-20 (#128). Without it Xero applies the
+    default tax type of the line's account and refuses it: "The TaxType code TAX002 cannot be used when Line Amount
+    Types is set to NoTax" (live run). A draft with NONE on each line was accepted (sandbox call). The types page
+    lists NONE as system defined in the Global, US, NZ and UK versions. On update the mode in effect is the change's,
+    else the document's. Unsettled: the Australian version has no NONE (it has BASEXCLUDED); settle it with an
+    Australian organisation under #88.
   - An item is sent by its code: Xero dropped `Item: {ItemID}` without an error and kept ItemCode (sandbox call). The
     connector reads each distinct item once (`GET Items/{id}`); an id no item has is `rejected` at
     `lines.N.itemId`.
