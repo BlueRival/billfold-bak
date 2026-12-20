@@ -177,9 +177,13 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Sync: `If-Modified-Since` header (`reliable` for the documented objects). Deleted and voided documents appear as
   statuses, so `listDeleted` for documents filters `DELETED` status by modified date; voided ones are updates.
 - Concurrency: none: `optimisticConcurrency: false`.
-- Reports: native trial balance, profit and loss, balance sheet, aged receivables and payables (aged reports are per
-  contact in the API; the connector loops contacts with open balances, or core computes aging: decide by measured call
-  count in the milestone and record it here). Ledger lines from the Journals endpoint, which needs an Advanced plan
+- Reports: native trial balance, profit and loss and balance sheet. Aged receivables and payables are computed by
+  core, decided 2026-12-20 (#93): `AgedReceivablesByContact` and `AgedPayablesByContact` require `contactID`, so a
+  native report is one call per contact, and for a past day every contact, since which contacts had a balance then is
+  not known; 600 contacts would take 10 minutes at 60 calls per minute. Core computes aging from the invoices, credit
+  notes, payments and contacts (bills, vendor credits, bill payments), which take a few paged calls. Only the accrual
+  basis is offered for them. The sign-in no longer asks for `accounting.reports.aged.read` or
+  `accounting.reports.balancesheet.read`, since nothing reads those reports. Ledger lines from the Journals endpoint, which needs an Advanced plan
   partner tier: without it, inspection leaves `ledger_line` and the computed reports out of the capabilities.
 - Limits: 60 per minute per tenant, 5 concurrent per tenant, 5,000 per day per tenant (declared), app-wide minute
   limit (declared).
