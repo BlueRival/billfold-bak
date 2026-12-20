@@ -127,6 +127,8 @@ interface Parts {
   readonly refused?: readonly string[];
   readonly adapter?: Adapter;
   readonly auth?: Partial<ConnectorAuth>;
+  /** The vendor never answers what it is asked, apart from tokens. */
+  readonly silent?: boolean;
 }
 
 /** A host with one saved text and a lock on it, and a vendor that counts what it is asked. */
@@ -136,6 +138,7 @@ function setup({
   refused = [],
   adapter = fakeAdapter({ company: { get: readCompany } }),
   auth = {},
+  silent = false,
 }: Parts = {}) {
   const clock = new FakeClock();
   const logger = mockLogger();
@@ -147,6 +150,9 @@ function setup({
     }
     const token = headers['authorization']?.replace('Bearer ', '');
     tokens.push(token);
+    if (silent) {
+      return 'silence';
+    }
     return { status: refused.some(one => one === token) ? 401 : 200 };
   });
   // The host's lock: each update waits for the end of the one before it.
@@ -259,6 +265,19 @@ describe('connect', () => {
     await expect(connect({ ...args, limits })).rejects.toThrow(
       BillfoldUsageError,
     );
+    await expect(connect({ ...args, timeoutMs: 0 })).rejects.toThrow(
+      BillfoldUsageError,
+    );
+  });
+
+  it('waits for an answer as long as the host says', async () => {
+    const { open, clock } = setup({ silent: true });
+    const books = await open({ timeoutMs: 1000 });
+    const start = clock.now();
+    expect(await clock.run(books.company.get())).toMatchObject(
+      failure('timeout'),
+    );
+    expect(clock.now() - start).toBeLessThan(30_000);
   });
 
   it('keeps the limits of the host, and shares a limiter', async () => {

@@ -1,0 +1,19 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "list",
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "5",
+          "status": "active",
+          "name": "Fees",
+          "type": "other_income"
+        }
+      ],
+      "next": "1"
+    }
+  }
+}

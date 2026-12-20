@@ -6,13 +6,14 @@ import type {
 } from '../../model/operations';
 import type { CurrencyCode } from '../../model/primitives';
 import type { Connection } from '../../runtime/connection';
+import { tableFor } from '../../runtime/enforce';
 import type { Write } from '../../runtime/enforce';
 import { isEmptyList, placesOf } from '../../runtime/places';
 import type { Findings } from './findings';
 import { partOf } from './parts';
 import type { Part } from './parts';
 import type { Fields } from './record';
-import type { Kit } from './samples';
+import type { Kit, Where } from './samples';
 
 const PLACEHOLDER: Fields = {
   id: '1',
@@ -39,6 +40,7 @@ export class Session {
   /** Makes samples that are never sent. They name records that do not exist. */
   readonly draftKit: Kit;
   readonly #known = new Map<RecordType, readonly Fields[]>();
+  readonly #made = new Map<RecordType, readonly Fields[]>();
   /** The fields that were written with a value, such as `create invoice.lines.amount`. */
   readonly #used = new Set<string>();
 
@@ -55,10 +57,15 @@ export class Session {
         labels += 1;
         return `${String(this.#run)}-${String(labels)}`;
       },
-      allowed: (type, field, values) => this.#allowed(type, field, values),
+      allowed: (where, values) => this.#allowed(where, values),
       find: (type, fits = everything) => this.known(type).findLast(fits),
+      made: type => this.made(type).at(-1),
     };
-    this.draftKit = { ...this.kit, find: () => PLACEHOLDER };
+    this.draftKit = {
+      ...this.kit,
+      find: () => PLACEHOLDER,
+      made: () => PLACEHOLDER,
+    };
   }
 
   /** Sets the number that tells the records of this run from those of the runs before it. */
@@ -74,6 +81,17 @@ export class Session {
     this.#known.set(type, [...this.known(type), ...records]);
   }
 
+  /** The records of a type that this run wrote, oldest first. */
+  made(type: RecordType): readonly Fields[] {
+    return this.#made.get(type) ?? [];
+  }
+
+  /** Remembers a record that this run wrote. */
+  rememberMade(type: RecordType, record: Fields): void {
+    this.remember(type, [record]);
+    this.#made.set(type, [...(this.#made.get(type) ?? []), record]);
+  }
+
   use(write: Write, type: RecordType, sent: Fields): void {
     for (const { field, value } of placesOf(sent)) {
       if (!isEmptyList(value)) {
@@ -87,11 +105,12 @@ export class Session {
   }
 
   #allowed(
-    type: RecordType,
-    field: string,
+    { type, field, record = {} }: Where,
     values: readonly string[],
   ): readonly string[] {
-    const can = this.can.objects[type]?.fields[field];
+    const table = this.can.objects[type];
+    const can =
+      table === undefined ? undefined : tableFor(table, record).fields[field];
     const isWritten = can !== undefined && can.create !== 'unsupported';
     return isWritten
       ? values.filter(value => can.values?.includes(value) ?? true)
@@ -133,6 +152,12 @@ export function textIn(record: Fields, name: string): string {
 }
 
 export const idOf = (record: Fields): string => textIn(record, 'id');
+
+/** The option that says which version is changed, where versions are checked. */
+export function versionOf({ table }: Subject, record: Fields): object {
+  const { version } = record;
+  return table.optimisticConcurrency ? { expectedVersion: version } : {};
+}
 
 export const hasLedger = ({ can: { objects } }: Session): boolean =>
   objects.ledger_line?.operations.includes('list') === true;

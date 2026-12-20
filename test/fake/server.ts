@@ -29,6 +29,7 @@ const STATUSES: Readonly<Record<Refusal, number>> = {
   SAME_NAME: 422,
   SAME_NUMBER: 422,
   TOO_MUCH: 422,
+  COUNTED: 422,
 };
 
 const refuse = (status: number, code: string): Reply => ({

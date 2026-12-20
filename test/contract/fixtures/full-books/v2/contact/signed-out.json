@@ -1,0 +1,6 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "get",
+  "response": { "status": 401, "headers": {}, "body": { "code": "E-401" } },
+  "expected": { "code": "auth_required", "retryable": false }
+}

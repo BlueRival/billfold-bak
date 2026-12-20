@@ -67,6 +67,24 @@ test.each<readonly [string, Break, string]>([
     'item.create: It must give unsupported for type, and it works.',
   ],
   [
+    'a field that a case does not let a vendor write, which works',
+    say('contact', () => ({
+      cases: [
+        {
+          when: { isVendor: true },
+          fields: {
+            accountNumber: {
+              read: true,
+              create: 'unsupported',
+              update: 'unsupported',
+            },
+          },
+        },
+      ],
+    })),
+    'contact.create.accountNumber: It must give unsupported for accountNumber, and it works.',
+  ],
+  [
     'options that work without being listed',
     say('item', () => ({
       modifiedSince: 'none',

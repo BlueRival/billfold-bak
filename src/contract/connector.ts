@@ -4,7 +4,9 @@ import type {
   Capabilities,
   ObjectCapabilities,
   ObjectType,
+  ReportCapabilities,
 } from '../model/operations';
+import type { ReportKind } from '../model/reports';
 import type { ConfigField, LimitRule, Options } from '../model/options';
 import { ConnectorId } from '../model/primitives';
 import type { LocalDate } from '../model/primitives';
@@ -13,6 +15,7 @@ import type { ConnectorAuth } from './auth';
 import type { CallContext } from './context';
 import type { CompanyHandler, LedgerHandler, ObjectHandlers } from './handlers';
 import type { Classifier } from './http';
+import type { ReportHandlers } from './native-reports';
 
 /** What is true of an accounting system whichever version of its API is used. */
 export const ConnectorManifest = z
@@ -27,9 +30,16 @@ export const ConnectorManifest = z
 export type ConnectorManifest = z.infer<typeof ConnectorManifest>;
 
 /** `Capabilities` without the operations, which follow from the handlers. */
-export interface AdapterCapabilities extends Omit<Capabilities, 'objects'> {
+export interface AdapterCapabilities extends Omit<
+  Capabilities,
+  'objects' | 'reports'
+> {
   readonly objects: {
     readonly [K in ObjectType]?: Omit<ObjectCapabilities, 'operations'>;
+  };
+  /** Core sets `anyDay` from the handlers. */
+  readonly reports: {
+    readonly [K in ReportKind]?: Omit<ReportCapabilities, 'anyDay'>;
   };
 }
 
@@ -44,6 +54,8 @@ export interface Adapter {
   readonly company: CompanyHandler;
   readonly objects: ObjectHandlers;
   readonly ledger?: LedgerHandler;
+  /** The reports the adapter reads from its vendor. Core computes the others. */
+  readonly reports?: ReportHandlers;
 }
 
 /** Which adapter serves a company, and what that company can do with it. */

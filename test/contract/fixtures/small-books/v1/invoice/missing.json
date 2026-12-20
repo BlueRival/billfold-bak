@@ -1,0 +1,6 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "void",
+  "response": { "status": 404, "headers": {}, "body": { "code": "E-MISSING" } },
+  "expected": { "code": "not_found", "retryable": false }
+}

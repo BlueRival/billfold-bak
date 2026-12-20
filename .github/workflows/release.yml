@@ -1,0 +1,277 @@
+name: Release
+
+# A release tag publishes that version of one package to npm and creates the GitHub release.
+# Core is tagged v<version>; a connector <id>-v<version>, from connectors/<id>
+# (bin/release/packages.mts). npm trusts this workflow file by name (trusted publishing), so
+# no npm token is stored anywhere.
+#
+# It can also be started by hand for a release tag that has no release yet, for example one
+# whose run failed while a higher version was published:
+#   gh workflow run release.yml -f tag=v0.0.2
+on:
+  push:
+    tags: ['v*', '*-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag, for example v0.0.2 or quickbooks-v0.0.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One release at a time, in the order the tags were made: each release waits in line until
+# the one before it has finished, and a release finishes only once npm shows its version.
+# So versions reach npm in order, and npm's latest tag only moves up.
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # Only the release queue's merges are released: the tag must be on the merge commit of a
+  # pull request into main, or into main_v<major> for an older major line. This holds even if
+  # a tag gets past the tag rule set. Every job that builds, publishes or deploys needs it.
+  check:
+    name: Tag on a merge of the release queue
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # the pull request that the tag merged
+    outputs:
+      directory: ${{ steps.which.outputs.directory }}
+      prefix: ${{ steps.which.outputs.prefix }}
+      version: ${{ steps.which.outputs.version }}
+      name: ${{ steps.name.outputs.name }}
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      # The tools come from the commit of the workflow, so a tag made before a rule existed
+      # is checked by it too.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install what the scripts need
+        run: npm ci --prefix bin/release --ignore-scripts
+      - name: Which package
+        id: which
+        run: node bin/release/tag-release.mts >> "$GITHUB_OUTPUT"
+      - name: The name of the package
+        id: name
+        env:
+          DIRECTORY: ${{ steps.which.outputs.directory }}
+        run: echo "name=$(node -p "require('./$DIRECTORY/package.json').name")" >> "$GITHUB_OUTPUT"
+      - name: The tag is on a merge into main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.which.outputs.version }}
+        run: |
+          set -eu
+          sha="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+          major="${VERSION%%.*}"
+          ok=""
+          for base in main "main_v$major"; do
+            gh api "repos/$REPO/branches/$base" > /dev/null 2>&1 || continue
+            pr="$(gh api "repos/$REPO/commits/$sha/pulls" \
+              --jq ".[] | select(.merge_commit_sha == \"$sha\" and .base.ref == \"$base\") | .number" | head -n 1)"
+            [ -n "$pr" ] || continue
+            case "$(gh api "repos/$REPO/compare/$base...$sha" --jq .status)" in
+              behind | identical) ok="pull request #$pr into $base"; break ;;
+            esac
+          done
+          if [ -z "$ok" ]; then
+            echo "::error::$TAG ($sha) is not the merge commit of a pull request into main or main_v$major. Nothing is released."
+            exit 1
+          fi
+          echo "$TAG is the merge commit of $ok."
+
+  # npm refuses to publish a version below its latest tag without another tag. Such a
+  # version, released after a higher one, gets the tag previous, and latest stays.
+  npm-tag:
+    name: Release order and npm tag
+    needs: check
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    env:
+      PREFIX: ${{ needs.check.outputs.prefix }}
+      VERSION: ${{ needs.check.outputs.version }}
+      NAME: ${{ needs.check.outputs.name }}
+    steps:
+      # The tools come from the commit of the workflow, as in the check.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install what the scripts need
+        run: npm ci --prefix bin/release --ignore-scripts
+      # The versions on npm, as a list. A package that npm does not know yet has none; any
+      # other failure of npm fails the step.
+      - name: What npm has
+        run: |
+          if npm view "$NAME" versions --json --prefer-online > "$RUNNER_TEMP/versions.json" 2> "$RUNNER_TEMP/npm-error.txt"; then
+            jq -c 'if type == "array" then . else [.] end' "$RUNNER_TEMP/versions.json" > "$RUNNER_TEMP/published.json"
+            npm view "$NAME@latest" version --prefer-online > "$RUNNER_TEMP/latest.txt"
+          elif grep -q E404 "$RUNNER_TEMP/npm-error.txt"; then
+            echo "npm does not know $NAME yet."
+            echo '[]' > "$RUNNER_TEMP/published.json"
+            : > "$RUNNER_TEMP/latest.txt"
+          else
+            cat "$RUNNER_TEMP/npm-error.txt"
+            exit 1
+          fi
+      # GitHub does not guarantee the order of the line, so this checks it: the version below
+      # this one must be on npm already. Only this package's tags count, without their prefix.
+      - name: The version below is published
+        run: |
+          TAGS="$(git ls-remote --tags --refs origin "${PREFIX}v*" | sed "s|.*refs/tags/$PREFIX||")"
+          PUBLISHED="$(cat "$RUNNER_TEMP/published.json")"
+          export TAGS PUBLISHED
+          node bin/release/release-order.mts
+      - name: Decide the tag
+        id: tag
+        run: |
+          latest="$(cat "$RUNNER_TEMP/latest.txt")"
+          if [ -z "$latest" ]; then
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="$(LATEST="$latest" node bin/release/publish-tag.mts)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish to npm
+    needs: [check, npm-tag]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the GitHub release
+      id-token: write # proves to npm and to Sigstore which workflow is publishing
+      attestations: write # stores the build provenance of the package
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      DIRECTORY: ${{ needs.check.outputs.directory }}
+      PREFIX: ${{ needs.check.outputs.prefix }}
+      VERSION: ${{ needs.check.outputs.version }}
+      NAME: ${{ needs.check.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: The tag is the package version
+        run: |
+          version="$(node -p "require('./$DIRECTORY/package.json').version")"
+          if [ "$VERSION" != "$version" ]; then
+            echo "::error::Tag $TAG does not match the version $version of $DIRECTORY/package.json."
+            exit 1
+          fi
+      # Every check of CI, on the code of the tag, before anything is published.
+      - run: npm ci
+      - run: npx --no-install prettier --check .
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run typecheck:package
+      # lint built every package; the pack takes the build as it is.
+      - name: Pack the package
+        id: pack
+        working-directory: ${{ env.DIRECTORY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
+          file="$(ls "$RUNNER_TEMP"/pack/*.tgz)"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      # Signs, with Sigstore, a statement of which workflow built the package from which
+      # commit (SLSA build provenance), and stores it with GitHub. Anyone can check it with
+      #   gh attestation verify <package>.tgz --repo BlueRival/billfold
+      - name: Build provenance
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.pack.outputs.file }}
+      # The release gets the Sigstore bundle as it is, and the signed in-toto statement of
+      # the provenance on its own (the DSSE envelope of the bundle), as an .intoto.jsonl file.
+      - name: Provenance files for the release
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          PACKAGE: ${{ steps.pack.outputs.file }}
+        run: |
+          cp "$BUNDLE" "$PACKAGE.sigstore.json"
+          jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
+            "$BUNDLE" > "$PACKAGE.intoto.jsonl"
+      - name: Publish that package
+        env:
+          NPM_TAG: ${{ needs.npm-tag.outputs.tag }}
+          PACKAGE: ${{ steps.pack.outputs.file }}
+        run: npm publish --access public --tag "$NPM_TAG" "$PACKAGE"
+      # npm takes minutes before it shows a new version. The next release checks that this
+      # one is on npm, so this release ends only once npm shows it: up to 15 minutes, then it
+      # fails.
+      - name: npm shows the version
+        timeout-minutes: 15
+        run: |
+          until npm view "$NAME@$VERSION" version --prefer-online >/dev/null 2>&1; do
+            sleep 15
+          done
+          echo "npm shows $NAME@$VERSION."
+      # The notes list what was merged since this package's release before. Only core is
+      # the repository's latest release.
+      - name: GitHub release, with the package and its provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_TAG: ${{ needs.npm-tag.outputs.tag }}
+          PACKAGE: ${{ steps.pack.outputs.file }}
+        run: |
+          latest=false
+          if [ -z "$PREFIX" ] && [ "$NPM_TAG" = latest ]; then
+            latest=true
+          fi
+          start="$(git tag --list "${PREFIX}v*" --sort=-v:refname --merged "$TAG" | grep -vx "$TAG" | head -n 1 || true)"
+          set -- --verify-tag --generate-notes --latest="$latest" --title "$NAME $VERSION"
+          if [ -n "$start" ]; then
+            set -- "$@" --notes-start-tag "$start"
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "$@" \
+            "$PACKAGE" "$PACKAGE.sigstore.json" "$PACKAGE.intoto.jsonl"
+
+  # Core is on npm. Ask bluerival.com to deploy, so its pages show this version now and not at
+  # the next daily deploy. Only a signal is sent: the website reads site/ itself.
+  deploy-website:
+    name: Ask bluerival.com to deploy
+    needs: [check, publish]
+    if: needs.check.outputs.prefix == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    # The release is done. A signal that fails must not fail it: the daily deploy catches up.
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Get the release bot's token for the website only
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: website
+          permission-contents: write
+      - name: Send the signal
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          WEBSITE: ${{ github.repository_owner }}/website
+        run: gh api --method POST "repos/$WEBSITE/dispatches" -f event_type=deploy

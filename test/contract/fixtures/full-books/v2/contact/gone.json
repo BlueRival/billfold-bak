@@ -1,0 +1,10 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "list_deleted",
+  "input": { "since": "2026-01-01T00:00:00Z" },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": { "data": [{ "id": "3" }] }
+  }
+}

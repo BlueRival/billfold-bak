@@ -104,9 +104,28 @@ export const FieldCapability = z
     maxLength: z.int().positive().exactOptional(),
     /** The values that can be written, when not all of them can. */
     values: z.array(z.string()).readonly().exactOptional(),
+    /** Fields beside it, by path, that cannot be written when it is. */
+    excludes: z.array(z.string().min(1)).readonly().exactOptional(),
+    /** Fields beside it, by path, that a new record must have when it has this one. */
+    needs: z.array(z.string().min(1)).readonly().exactOptional(),
+    /** The most entries a list field can hold, when there is a limit. */
+    maxItems: z.int().positive().exactOptional(),
+    /** The path of a top-level field whose value this field must have. */
+    equals: z.string().min(1).exactOptional(),
   })
   .readonly();
 export type FieldCapability = z.infer<typeof FieldCapability>;
+
+/** Narrower fields for the records that have every value in `when`, for example the contacts that are vendors. */
+export const FieldCase = z
+  .strictObject({
+    /** By the name of a top-level field. */
+    when: z.record(z.string(), z.union([z.string(), z.boolean()])).readonly(),
+    /** They replace the entries of the object that have the same path. */
+    fields: z.record(z.string(), FieldCapability).readonly(),
+  })
+  .readonly();
+export type FieldCase = z.infer<typeof FieldCase>;
 
 /** What a connection can do with one type of record. */
 export const ObjectCapabilities = z
@@ -114,6 +133,8 @@ export const ObjectCapabilities = z
     operations: z.array(Operation).readonly(),
     /** By the path of the field, for example `memo` or `lines.discountPercent`. */
     fields: z.record(z.string(), FieldCapability).readonly(),
+    /** Left out when every record has the same fields. Applied in order. */
+    cases: z.array(FieldCase).readonly().exactOptional(),
     /** Empty for a record that has no `post`. */
     createModes: z.array(z.enum(['draft', 'posted'])).readonly(),
     modifiedSince: z.enum(['reliable', 'best_effort', 'none']),
@@ -126,7 +147,11 @@ export const ObjectCapabilities = z
 export type ObjectCapabilities = z.infer<typeof ObjectCapabilities>;
 
 export const ReportCapabilities = z
-  .strictObject({ basis: z.array(ReportBasis).readonly() })
+  .strictObject({
+    basis: z.array(ReportBasis).readonly(),
+    /** `false` when the report is made for today only. */
+    anyDay: z.boolean(),
+  })
   .readonly();
 export type ReportCapabilities = z.infer<typeof ReportCapabilities>;
 

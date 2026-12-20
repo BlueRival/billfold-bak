@@ -1,0 +1,35 @@
+{
+  "source": "test/fake/adapter.ts",
+  "operation": "list",
+  "input": {
+    "from": "2026-01-01",
+    "to": "2026-01-31"
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "L1",
+          "source_type": "invoice",
+          "source_id": "9",
+          "date": "2026-01-05",
+          "account_id": "4",
+          "side": "debit",
+          "amount": 1000,
+          "currency": "EUR",
+          "home_amount": 1100,
+          "description": "Sale",
+          "contact_id": "7",
+          "tracking": [
+            {
+              "category_id": "T1",
+              "option_id": "T2"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
