@@ -254,3 +254,26 @@ test('takes a refusal to change a record that has been used as a right answer', 
   }));
   expect(faults).toEqual([]);
 });
+
+test('voids a credit that nothing uses, so a system that locks used credits passes', async () => {
+  // A system that refuses to void a credit once it is allocated to a document.
+  const faults = await faultsOf(fullBooks, books => ({
+    creditNotes: records(books.creditNotes, {
+      void: async (id, options) => {
+        const there = await books.creditNotes.get(id);
+        return there.ok && there.value.allocations.length > 0
+          ? inUse
+          : await books.creditNotes.void(id, options);
+      },
+    }),
+    vendorCredits: records(books.vendorCredits, {
+      void: async (id, options) => {
+        const there = await books.vendorCredits.get(id);
+        return there.ok && there.value.allocations.length > 0
+          ? inUse
+          : await books.vendorCredits.void(id, options);
+      },
+    }),
+  }));
+  expect(faults).toEqual([]);
+});
