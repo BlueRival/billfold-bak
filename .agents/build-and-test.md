@@ -9,8 +9,8 @@
   and 27 is added from 2027-04-22.
 - If Node.js makes a breaking change to an API Billfold uses, Billfold keeps at most one line from before the change,
   and drops it as soon as the two newest lines both have the API after the change.
-- Core is the package at the root of the repo. Each connector is an npm workspace in `connectors/<id>/`; the
-  `workspaces` entry is added with the first connector.
+- Core is the package at the root of the repo. Each connector has its own repository (section 11). Until a connector
+  has moved there, it is an npm workspace in `connectors/<id>/`.
 - TypeScript, compiled by `tsc` only. No bundler. Node.js runs the development scripts (`.mts`) as they are.
 
 ## 2. Dependencies
@@ -47,7 +47,7 @@ tsconfig.build.json      the build
 src/
   index.ts, index.mts    entry point for require, and for import
   testkit/
-connectors/<id>/         one package per connector, from M5 on
+connectors/<id>/         a connector that has not moved to its own repository yet (section 11)
 lint/                    our own lint rules and checks
 bin/                     build, metrics, pack test and CI scripts
 test/
@@ -99,8 +99,8 @@ Layers:
 1. Unit tests next to each module's concern, in `test/unit/`. Pure functions with plain values; runtime parts with
    the mock fetch and the fake clock. Examples: money conversion, cursor encoding, retry delay computation, limiter
    window math, credential refresh with a mock `updateCredentials`, each mapper with each fixture.
-2. Contract tests in `test/contract/`: core runtime with the testkit's fake connector; each real connector with
-   `runConnectorContract` and its fixtures, and `runClientSuite` (`connector-contract.md` section 10).
+2. Contract tests in `test/contract/`: core runtime and the testkit's suites with the testkit's fake connectors. A real
+   connector is tested in its own repository (section 11).
 3. Package tests: `npm run typecheck:package` builds the package, type checks the files in `test/consumer/` that load
    it by its name, with `import` and with `require`, and runs them. Each line of `test/consumer/misuse/` must fail to
    compile. `npm run test:pack` packs the package as `npm publish` would (`bin/pack-test.mts`), fails on any packed
@@ -178,8 +178,8 @@ decision.
 
 Packages and tags (`bin/release/packages.mts`):
 
-- A connector's package is made from `connectors/<id>/`. Its tests, `test/connectors/<id>/` and `test/live/<id>/`,
-  belong to it too. Core is made from everything else.
+- A connector that has not moved to its own repository yet (section 11) is made from `connectors/<id>/`. Its tests,
+  `test/connectors/<id>/` and `test/live/<id>/`, belong to it too. Core is made from everything else.
 - Core is tagged `v<version>`, a connector `<id>-v<version>`. The tag rule set lets only the release bot create, move
   or delete either form.
 - Each package has its own `CHANGELOG.md` at its root.
@@ -205,3 +205,37 @@ A connector's peer range on `billfold` is part of the code change that needs it;
   a capability table generated from the adapters by a script (`npm run docs:capabilities`), and the license.
 - Each connector's `README.md`: app registration steps at the vendor, config fields, scopes, limits, known gaps.
 - TSDoc on every public export.
+
+## 11. Connector repositories and connector tests
+
+Each connector lives in its own repository, `BlueRival/billfold-<id>-connector`, and is published as `@billfold/<id>`
+(`architecture.md` section 1). This repository holds core only. The split makes the boundary between core and a
+connector one that npm enforces: a connector reaches core only through what core publishes.
+
+A connector repository:
+
+- Meets the open-source standard in its own right, with one exception: the website folder `site/` stays in this
+  repository, which holds a page per connector (standard item C13).
+- Has `billfold` as a peer dependency and, at an exact version, as a development dependency, installed from npm. It
+  uses `billfold/connector` to build and `billfold/testkit` to test. It never copies code from core.
+- Has the same toolchain, lint rules, TypeScript settings, metrics and release path as core, with its own
+  `metrics.json`. A tag is `v<version>`.
+- Holds its own `.agents/`: the decisions and unsettled items for that vendor (from `connectors.md`), and the vendor's
+  research notes (from `vendors/`).
+
+A change to the connector contract is made in core first and released as a version of core. Each connector repository
+then moves to it in its own pull request. While core is in 0.x, a connector's peer range names one minor line.
+
+Tests focus on one component. Core's tests use only the testkit's fake connectors and never import a real connector.
+A connector's tests test that connector, not core. In a connector repository, lowest layer first:
+
+1. Unit tests, most of the tests: each mapper, request builder, response classification, auth step and option, each
+   with plain values or the testkit's mock fetch.
+2. The connector contract suite (`connector-contract.md` section 10.1), on the connector's fixtures.
+3. One or two happy-path tests through core: `connect` with the connector, the testkit's mock fetch and fake clock,
+   then a read and a write through the handle. They prove the connector and core work together, not every case.
+4. Live tests (`npm run test:live`), outside `npm test` and CI: the client suite (`connector-contract.md` section
+   10.2) and the checks that settle unsettled specifics, against the vendor's sandbox.
+
+Every automated test answers each vendor call from a mock: fixtures made from the vendor's documented samples, or
+recorded from a sandbox and scrubbed. No automated test reaches a network.

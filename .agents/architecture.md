@@ -2,21 +2,22 @@
 
 ## 1. Packages and folders
 
-Core is the npm package `billfold`, with `package.json` at the root of the repo. Each connector is its own npm package,
-`@billfold/<id>`, in `connectors/<id>/`, an npm workspace of the root. A host installs core and only the connectors it
-uses.
+Core is the npm package `billfold`, with `package.json` at the root of this repository. Each connector is its own npm
+package, `@billfold/<id>`, in its own repository, `BlueRival/billfold-<id>-connector` (`build-and-test.md` section 11).
+A connector that has not moved yet is in `connectors/<id>/`, an npm workspace of the root. A host installs core and only
+the connectors it uses.
 
-| Import | Folder | Contents |
+| Import | Where | Contents |
 |---|---|---|
 | `billfold` | `src` | Unified model (schemas and types), runtime (connecting, signing in, credential refresh, HTTP, limits, retries, pagination), computed reports. |
 | `billfold/connector` | `src/contract` | The connector contract, for people who write connectors. |
 | `billfold/testkit` | `src/testkit` | Mock fetch, fake clock, fixture loader, and the connector contract suite, so third parties can build and verify their own connectors. |
-| `@billfold/quickbooks` | `connectors/quickbooks` | Connector for QuickBooks Online. |
-| `@billfold/xero` | `connectors/xero` | Connector for Xero. |
-| `@billfold/sage-intacct` | `connectors/sage-intacct` | Connector for Sage Intacct (REST API). |
-| `@billfold/zoho-books` | `connectors/zoho-books` | Connector for Zoho Books. |
-| `@billfold/freshbooks` | `connectors/freshbooks` | Connector for FreshBooks. |
-| `@billfold/netsuite` | `connectors/netsuite` | Connector for Oracle NetSuite (REST web services and SuiteQL). |
+| `@billfold/quickbooks` | `billfold-quickbooks-connector` | Connector for QuickBooks Online. |
+| `@billfold/xero` | `billfold-xero-connector` | Connector for Xero. |
+| `@billfold/sage-intacct` | `billfold-sage-intacct-connector` | Connector for Sage Intacct (REST API). |
+| `@billfold/zoho-books` | `billfold-zoho-books-connector` | Connector for Zoho Books. |
+| `@billfold/freshbooks` | `billfold-freshbooks-connector` | Connector for FreshBooks. |
+| `@billfold/netsuite` | `billfold-netsuite-connector` | Connector for Oracle NetSuite (REST web services and SuiteQL). |
 
 The only runtime dependency of core is `zod`. A connector has `zod` as a dependency and `billfold` as a peer
 dependency, so a host has one copy of core. Core never imports a connector or the testkit. Connectors import core only
