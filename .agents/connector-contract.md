@@ -428,6 +428,8 @@ A system may lock a record once it has been used, such as a credit allocated to 
 updated has allocations, the suite takes `rejected` with reason `record_in_use` as a right answer, as well as success.
 Each type that lists `update` still needs one update that works: when every update of a type is refused as in use, the
 suite reports it.
+The record the suite makes to void or to delete carries no allocations when the system takes a sample without them, so
+a void or a delete is never refused because the record is in use.
 
 It runs in two ways with the same code. In `npm test`, the mock fetch replays exchanges recorded from a sandbox, kept in
 `test/fixtures/<adapter id>/client/`. In `npm run test:live`, it runs against the sandbox itself. The suite uses the same

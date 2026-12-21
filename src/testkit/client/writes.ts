@@ -194,6 +194,13 @@ async function tryOne(subject: Subject, make: Make): Promise<Updated> {
 
 const UNCHECKED = 'It cannot be checked, because nothing can be created.';
 
+/**
+ * A sample that nothing uses: a system may lock a record that has been used, such as a credit
+ * allocated to a document, so the record made to be voided or deleted carries no allocations.
+ */
+const unused = (sample: Fields): Fields =>
+  'allocations' in sample ? { ...sample, allocations: [] } : sample;
+
 /** Creates a record to take away again. Nothing else is made to depend on it. */
 async function createSpare(
   subject: Subject,
@@ -204,6 +211,7 @@ async function createSpare(
   const { kit, findings } = session;
   const sample = makes
     .map(make => sampleOf(subject, { make, kit, write: 'create' }))
+    .flatMap(one => [unused(one), one])
     .find(one => refusedIn(one, subject).length === 0);
   if (sample === undefined) {
     findings.add(`${type}.${operation}`, UNCHECKED);
