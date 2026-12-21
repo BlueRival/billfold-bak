@@ -7,7 +7,8 @@ and financial reports through one set of types, whichever system is behind the h
 
 - Core is the npm package `billfold`, with `package.json` and `src/` at the root of the repo.
 - Core holds everything that is the same for every accounting system.
-- Each connector is its own npm package, `@billfold/<id>` (for example `@billfold/xero`), in `connectors/<id>/`. It is
+- Each connector is its own npm package, `@billfold/<id>` (for example `@billfold/xero`), in its own repository,
+  `BlueRival/billfold-<id>-connector`; until it moves there, in `connectors/<id>/`. It is
   the only code that knows one vendor's API. It translates between that vendor's language and the unified model.
 - Every package ships ESM, CommonJS and type declarations, so TypeScript and plain JavaScript (`import` or
   `require`) projects use the same packages.
@@ -100,6 +101,9 @@ The scaffold (M0), the unified model (M1, `src/model/`), the core runtime (M2, `
   together, a few values that exercise every part of the contract), then the layer above.
 - About ten tests per unit: first what has failed, then what is likely to fail. Never test what cannot fail or
   what another test covers.
+- Tests focus on one component. Core's tests never import a real connector. A connector's tests are mostly unit
+  tests of the connector, plus one or two happy-path tests through `connect`; every vendor call in them is a mock
+  (`.agents/build-and-test.md` section 11).
 - Tests are fast: no network, no real timers, no sleeps. The clock and the network are injected mocks. A slow test
   is a defect.
 - Never rely on timing for order, in code or tests. One step waits for a signal that the step before it is done.

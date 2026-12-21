@@ -43,8 +43,7 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 
 - Do: everything in `connectors.md` section 1, and the native report contract (`ReportHandlers`, `NativeReportOf`) with
   core's choice between native and computed (`architecture.md` section 6), designed against the QuickBooks report API.
-- Done when: the contract suite passes with doc-sample fixtures; the client suite passes against the sandbox and from its
-  recording; live tests against a sandbox company pass for every
+- Done when: the contract suite passes with doc-sample fixtures; the client suite passes against the sandbox; live tests against a sandbox company pass for every
   declared operation; the computed reports match native ones on the sandbox data (difference of zero); unsettled items
   are settled and recorded in `connectors.md`.
 - Needs first: an Intuit developer app and sandbox (owner).
@@ -52,6 +51,17 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
 ## M6. Xero connector
 
 - Same shape as M5 for `connectors.md` section 2. Needs a Xero developer app and demo company (owner).
+
+## M6b. Connector repositories
+
+- Do: what `build-and-test.md` section 11 lists. Core is released at a 0.0.x version that has the current contract and
+  testkit. A first connector repository is made by moving Xero, with its history; it becomes the pattern the others
+  copy. QuickBooks moves the same way. Each moved connector gets its one or two happy-path tests through `connect`.
+  This repository then holds core only: the `connectors/` folder, the workspaces, and the connector parts of the
+  build, pack test and release path are removed.
+- Done when: each connector repository passes its checks and publishes a 0.0.x version that installs beside core from
+  npm; core's checks pass with no connector in this repository.
+- Every connector from M7 on starts in its own repository.
 
 ## M7. Sage Intacct connector
 

@@ -431,9 +431,10 @@ suite reports it.
 The record the suite makes to void or to delete carries no allocations when the system takes a sample without them, so
 a void or a delete is never refused because the record is in use.
 
-It runs in two ways with the same code. In `npm test`, the mock fetch replays exchanges recorded from a sandbox, kept in
-`test/fixtures/<adapter id>/client/`. In `npm run test:live`, it runs against the sandbox itself. The suite uses the same
-input on every run, so a recording stays valid until the suite or the adapter changes.
+For a real connector it runs in `npm run test:live`, against the vendor's sandbox, and a connector release needs it to
+pass for every adapter. It is not part of `npm test`: there the connector's own unit tests, the contract suite and one or
+two happy-path tests through `connect` stand in front of it, each on mocked vendor calls (`build-and-test.md` section
+11). In core it runs in `npm test` against the testkit's fake connectors.
 
 The swap test runs in core with the testkit's two fake connectors: one client that signs in, connects and uses the handle,
 run twice with nothing changed but the connector and its options.

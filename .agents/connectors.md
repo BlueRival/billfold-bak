@@ -525,5 +525,15 @@ Default limits below are starting values in each adapter. The `limits` argument 
 
 ## 7. Candidates after version 1
 
-Sage Accounting (Sage Business Cloud Accounting) is the first candidate for a seventh connector. Others are decided
-by the owner.
+Each candidate gets research notes in `vendors/` and a section here before its connector is planned. Sources found so
+far, to be confirmed in that research:
+
+- Sage Accounting (Sage Business Cloud Accounting): REST API v3.1, one host for every region, OAuth 2.0 with expiring
+  refresh tokens. https://developer.sage.com/accounting/guides/concepts/overview
+- Microsoft Dynamics 365 Business Central: REST API v2.0, OAuth 2.0 through Microsoft Entra ID, sandbox environments by
+  name in the path. https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/api-reference/v2.0/endpoints-apis-for-dynamics
+- MYOB Business: the MYOB Business API; the developer program has paid tiers, and new data scopes with user re-consent
+  were announced for 2026. https://developer.myob.com/api/
+- FreeAgent: REST API with OAuth 2.0 and a sandbox host. https://dev.freeagent.com/docs
+- Exact Online: REST API in the OData style, one host per country, every path names a division; registering an app
+  needs a paid developer subscription. https://www.exact.com/app-store/developer
