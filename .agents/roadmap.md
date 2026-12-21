@@ -63,17 +63,19 @@ starts. A milestone with an unsettled specific is reported as partly done, namin
   npm; core's checks pass with no connector in this repository.
 - Every connector from M7 on starts in its own repository.
 
+The order of connectors is the owner's: QuickBooks, Xero, Sage Intacct and FreshBooks first.
+
 ## M7. Sage Intacct connector
 
 - Same shape for section 3. Blocked until the owner arranges Intacct developer access and a sandbox.
 
-## M8. Zoho Books connector
-
-- Same shape for section 4. Needs a Zoho developer client and a trial organization (owner).
-
-## M9. FreshBooks connector
+## M8. FreshBooks connector
 
 - Same shape for section 5. Needs a FreshBooks developer app and test account (owner).
+
+## M9. Zoho Books connector
+
+- Same shape for section 4. Needs a Zoho developer client and a trial organization (owner).
 
 ## M10. NetSuite connector
 
