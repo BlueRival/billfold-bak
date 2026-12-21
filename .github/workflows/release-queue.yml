@@ -284,7 +284,10 @@ jobs:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PULL_REQUEST: ${{ steps.version.outputs.number }}
           TIP: ${{ steps.version.outputs.tip }}
+          TOOLS: ${{ github.workspace }}/tools/bin/release
         run: |
+          seen=false
+          reads=0
           while true; do
             now="$(gh pr view "$PULL_REQUEST" --repo "$REPO" --json state,headRefOid --jq '.state + " " + .headRefOid')"
             case "$now" in
@@ -298,10 +301,22 @@ jobs:
                 exit 0
                 ;;
             esac
-            if [ "${now#* }" != "$TIP" ]; then
-              echo "The branch moved: it needs a new approval."
-              exit 0
-            fi
+            # GitHub gives the pushed commit as the head a little after the push. Until it does,
+            # another head means "not yet", for up to 24 reads, 5 seconds apart.
+            head="$(READ="${now#* }" PUSHED="$TIP" SEEN="$seen" READS="$reads" LIMIT=24 node "$TOOLS/queue-head.mts")"
+            reads=$((reads + 1))
+            case "$head" in
+              moved)
+                echo "The branch moved: it needs a new approval."
+                exit 0
+                ;;
+              wait)
+                echo "GitHub does not show the queue's commit $TIP as the head yet."
+                sleep 5
+                continue
+                ;;
+            esac
+            seen=true
             # gh exits with 8 while a check is pending, and fails before the first check
             # reports: both wait.
             checks="$(gh pr checks "$PULL_REQUEST" --repo "$REPO" --required --json name,bucket 2>/dev/null)" || true
