@@ -530,10 +530,40 @@ far, to be confirmed in that research:
 
 - Sage Accounting (Sage Business Cloud Accounting): REST API v3.1, one host for every region, OAuth 2.0 with expiring
   refresh tokens. https://developer.sage.com/accounting/guides/concepts/overview
-- Microsoft Dynamics 365 Business Central: REST API v2.0, OAuth 2.0 through Microsoft Entra ID, sandbox environments by
-  name in the path. https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/api-reference/v2.0/endpoints-apis-for-dynamics
+- Microsoft Dynamics 365 Business Central: researched, see section 7.1.
 - MYOB Business: the MYOB Business API; the developer program has paid tiers, and new data scopes with user re-consent
   were announced for 2026. https://developer.myob.com/api/
 - FreeAgent: REST API with OAuth 2.0 and a sandbox host. https://dev.freeagent.com/docs
 - Exact Online: REST API in the OData style, one host per country, every path names a division; registering an app
   needs a paid developer subscription. https://www.exact.com/app-store/developer
+
+### 7.1 Microsoft Dynamics 365 Business Central (`business-central`)
+
+- Notes: `vendors/business-central.md`.
+- First adapter: `v2.0`, the standard API (`/api/v2.0`). Microsoft updates it monthly without a new version number.
+- API: OData v4 over REST, JSON. Host `https://api.businesscentral.dynamics.com/v2.0/{tenant}/{environment}/api/v2.0`.
+  Every object call names a company: `companies({companyId})/...`.
+- Auth: OAuth 2.0 through Microsoft Entra ID, scope `https://api.businesscentral.dynamics.com/.default`. Authorization
+  code first: one sign-in reaches every environment and company the user can open, so several companies per sign-in.
+  The Entra tenant id, the environment name and the company id are tenant attributes. Client credentials
+  (service-to-service) comes later; it also needs the app to be enabled inside Business Central by an admin.
+- Contacts: customers and vendors are separate objects: `contactRoles: separate`.
+- Objects: company information, accounting periods (read), accounts (read only: the API has no create or update),
+  customers, vendors, items, tax groups and tax areas, sales invoices, sales credit memos, purchase invoices,
+  purchase credit memos, customer payments and vendor payments (lines of payment journals, applied to one invoice
+  each), journals and journal lines, general ledger entries (read), bank accounts, currencies, exchange rates (read),
+  dimensions (read, the tracking concept), document attachments. A document is created as a draft and posted with
+  its `post` action.
+- Sync: `$filter` on `lastModifiedDateTime` (`best_effort`, until a sandbox shows it is complete). Polling has no
+  deleted-record feed; deletes are known only from webhook notifications.
+- Reports: native trial balance, balance sheet, income statement, cash flow statement, aged receivables and aged
+  payables. General ledger from general ledger entries.
+- Limits: 5 concurrent requests and 6000 requests per 5-minute sliding window, per user; page size at most 20,000.
+  Clients must handle 429, 503 and 504.
+- Sandbox access, for the owner: a sandbox needs a Business Central tenant. The docs name a 30-day trial tenant
+  (cost, limits and lead time not stated) and a Partner Sandbox license (needs a Microsoft partner id and at least
+  five users, paid monthly, price not stated, does not expire). Every paid subscription also includes three sandbox
+  environments. Lead time is not stated; the docs advise waiting 24 hours after a trial sign-up before load tests.
+- Unsettled: access token lifetime; default page size and the next-link field; how a report takes its date filter;
+  account sub-category values; payment application to credit memos and partial application; the HTTP status of a
+  stale `If-Match`; the error body shape; whether bank transactions are reachable through the standard API.
