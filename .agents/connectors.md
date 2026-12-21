@@ -533,8 +533,7 @@ far, to be confirmed in that research:
 - Microsoft Dynamics 365 Business Central: researched, see section 7.1.
 - MYOB Business: researched, see section 7.2.
 - FreeAgent: researched, see section 7.3.
-- Exact Online: REST API in the OData style, one host per country, every path names a division; registering an app
-  needs a paid developer subscription. https://www.exact.com/app-store/developer
+- Exact Online: researched, see section 7.4.
 
 ### 7.1 Microsoft Dynamics 365 Business Central (`business-central`)
 
@@ -634,3 +633,32 @@ far, to be confirmed in that research:
 - Unsettled: the error body shape and status list; the refresh token lifetime (the docs show only a sample value);
   whether balance sheet rounding loses precision the unified report needs; the full sales tax registration status
   values; whether the `X-Api-Version` header must be sent from the start.
+
+### 7.4 Exact Online (`exact-online`)
+
+- Notes: `vendors/exact-online.md`. The resource pages at `start.exactonline.nl/docs` were read directly. Exact's
+  support knowledge base, which holds auth, limits and app registration, renders only with a browser; facts from it
+  are marked `[KB-x]` in the notes and are unconfirmed.
+- First adapter: `v1`, the `/api/v1/` path.
+- Tenancy: every object path names a division (`/api/v1/{division}/...`). One sign-in can reach several divisions;
+  the current one comes from `/api/v1/current/Me`. The connector treats the division as a tenant attribute, one company
+  per handle. The country host is also a tenant attribute.
+- Contacts: CRM accounts carry customer and supplier flags on one record: `contactRoles: combined`.
+- Objects: GL accounts and classifications, CRM accounts, items, VAT codes, sales invoices (the order-style invoice)
+  and sales entries (the posted ledger entry), purchase entries (bills), general journal entries, bank and cash
+  entries, receivables and payables (open items), exchange rates, documents with attachments, projects, cost centers
+  and cost units.
+- Sync: the Sync endpoints return rows changed after a `Timestamp`, 1000 rows a page, and `SyncDeleted` lists
+  deleted rows. Sync is `reliable` for objects that have a Sync endpoint and `best_effort` for the rest. A division
+  move resets timestamps and needs a full resync.
+- Reports: native profit and loss overview, balance by classification, aged receivables and payables lists. Trial
+  balance from `FinancialReportingBalance`. General ledger from transaction lines.
+- Limits: page size 60 on ordinary endpoints, 1000 on Bulk and Sync. Minutely and daily limits per company with
+  `X-RateLimit-*` headers and HTTP 429 are in the knowledge base only; the numbers are not confirmed.
+- Sandbox access, for the owner: needs app registration in the Exact App Center. Exact's pages read state no test
+  company, cost or lead time. The candidate list noted earlier that registration needs a paid developer
+  subscription; that page was not re-read for this note.
+- Unsettled: OAuth authorize and token URLs and the host per country; token lifetimes (the knowledge base excerpt
+  says 600 seconds access, 30 days refresh, with rotation); rate limit numbers; the error body; the date format; how
+  a payment is applied to an invoice; webhook topics and payload; attachment size limit; sandbox cost and lead time.
+  These need the knowledge base read in a browser, or a sandbox call.
