@@ -1,6 +1,6 @@
-Billfold is in development. The model of accounting data and the core that runs connectors are built; the first
-connectors, for QuickBooks Online and Xero, are next. Test releases are on
-[npm](https://www.npmjs.com/package/billfold) and do not connect to any system yet.
+Billfold is in development. The core is built, and the first connectors, for QuickBooks Online and Xero, are being
+built. Test releases of the core are on [npm](https://www.npmjs.com/package/billfold); the connectors are not on npm
+yet.
 
 ## Overview {#points}
 

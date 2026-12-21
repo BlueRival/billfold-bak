@@ -10,3 +10,4 @@ repository: https://github.com/BlueRival/billfold
 license: MIT
 requirements:
   Node.js: 22.18 or newer
+pages: [quickbooks, xero]
