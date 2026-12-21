@@ -125,6 +125,41 @@ describe('a release script that reads no repository, run as a command', () => {
     );
   });
 
+  it('checks prints the runs to start again for a failure from before the turn', () => {
+    const ran = run('checks.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        CHECKS: JSON.stringify([
+          {
+            name: 'Test (Node 26)',
+            bucket: 'fail',
+            startedAt: '2026-12-21T17:00:00Z',
+            link: 'https://github.com/o/r/actions/runs/111/job/9',
+          },
+        ]),
+        SINCE: '2026-12-21T18:00:00Z',
+        RERUN: 'false',
+      },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'rerun: 111\n', stderr: '' });
+  });
+
+  it('checks fails, and says why, when CHECKS is not a list of checks', () => {
+    const ran = run('checks.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        CHECKS: '{"name":"CI"}',
+        SINCE: '2026-12-21T18:00:00Z',
+        RERUN: 'false',
+      },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.equal(ran.stdout, '');
+    assert.match(ran.stderr, /^CHECKS is not a list of checks:\n /u);
+  });
+
   it('publish-tag prints latest for a version above the latest on npm', () => {
     const ran = run('publish-tag.mts', [], {
       cwd: ANYWHERE,
