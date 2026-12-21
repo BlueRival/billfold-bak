@@ -532,7 +532,7 @@ far, to be confirmed in that research:
   refresh tokens. https://developer.sage.com/accounting/guides/concepts/overview
 - Microsoft Dynamics 365 Business Central: researched, see section 7.1.
 - MYOB Business: researched, see section 7.2.
-- FreeAgent: REST API with OAuth 2.0 and a sandbox host. https://dev.freeagent.com/docs
+- FreeAgent: researched, see section 7.3.
 - Exact Online: REST API in the OData style, one host per country, every path names a division; registering an app
   needs a paid developer subscription. https://www.exact.com/app-store/developer
 
@@ -599,3 +599,38 @@ far, to be confirmed in that research:
 - Unsettled: rate limit numbers; access and refresh token lifetimes (the docs show 1200 seconds as an example); the
   per-layout invoice and bill endpoints for writes; the `LastModified` filter on each object; account type values;
   base currency (not on any settings page read); the 2026 scope changes and re-consent dates; attachment size limits.
+
+### 7.3 FreeAgent (`freeagent`)
+
+- Notes: `vendors/freeagent.md`.
+- First adapter: `v2`, the path version, with the `X-Api-Version` date header pinned to the date the adapter was
+  written. A new header date that breaks the mapping is a new adapter.
+- Markets: UK, US and a "universal" company type. Each company has one base currency.
+- Auth: OAuth 2.0 authorization code at `api.freeagent.com/v2/approve_app`, token at `/v2/token_endpoint` with HTTP
+  Basic client credentials. Access token one hour; each refresh returns a new refresh token. There are no scopes: the
+  signed-in user's access level (0 to 8) decides what the app can do. Reports and journals need level 7, so the
+  connector needs a user with tax and accounting access for full use.
+- Tenancy: one token reaches the signed-in user's company only. The Accountancy Practice API (one practice token,
+  each client chosen by the `X-Subdomain` header) is a separate app type and out of scope for the first adapter.
+- Ids: every object's id is its URL; references between objects are URLs. Categories (the chart of accounts) are
+  addressed by nominal code.
+- Contacts: one object; customer or supplier is not a field, only a list filter. `contactRoles: combined`, with the
+  role derived from use.
+- Objects: categories (accounts), contacts, price list items, invoices (status changes only through transition
+  endpoints), credit notes, bills, journal sets (credits are negative debit values), bank accounts, bank transactions,
+  bank transaction explanations, projects and tracking groups (read only), attachments. Invoice receipts and bill
+  payments are bank transaction explanations that point at the invoice or bill (`paid_invoice`, `paid_bill`); there
+  is no payment object. Sales tax rates live on the company, not in a list.
+- Sync: `updated_since` on contacts, invoices, credit notes, bills, explanations, bank transactions and journal sets
+  (`best_effort`). Categories, price list items and projects have no filter and are read whole. No deleted-record
+  feed and no webhooks.
+- Reports: native trial balance, balance sheet (as at a date, values rounded to whole units) and profit and loss.
+  General ledger from the accounting transactions endpoint. Aged receivables and payables are computed from open
+  invoices and bills.
+- Limits: 120 requests a minute and 3600 an hour per user, 15 token refreshes a minute; HTTP 429 with `Retry-After`.
+  Page size at most 100.
+- Sandbox access, for the owner: free. Sign up for a temporary company at the sandbox host, finish the company setup
+  stages, and register an app in the developer dashboard. No lead time is stated. API use is free under the API terms.
+- Unsettled: the error body shape and status list; the refresh token lifetime (the docs show only a sample value);
+  whether balance sheet rounding loses precision the unified report needs; the full sales tax registration status
+  values; whether the `X-Api-Version` header must be sent from the start.
