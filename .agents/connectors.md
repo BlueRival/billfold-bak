@@ -531,8 +531,7 @@ far, to be confirmed in that research:
 - Sage Accounting (Sage Business Cloud Accounting): REST API v3.1, one host for every region, OAuth 2.0 with expiring
   refresh tokens. https://developer.sage.com/accounting/guides/concepts/overview
 - Microsoft Dynamics 365 Business Central: researched, see section 7.1.
-- MYOB Business: the MYOB Business API; the developer program has paid tiers, and new data scopes with user re-consent
-  were announced for 2026. https://developer.myob.com/api/
+- MYOB Business: researched, see section 7.2.
 - FreeAgent: REST API with OAuth 2.0 and a sandbox host. https://dev.freeagent.com/docs
 - Exact Online: REST API in the OData style, one host per country, every path names a division; registering an app
   needs a paid developer subscription. https://www.exact.com/app-store/developer
@@ -567,3 +566,36 @@ far, to be confirmed in that research:
 - Unsettled: access token lifetime; default page size and the next-link field; how a report takes its date filter;
   account sub-category values; payment application to credit memos and partial application; the HTTP status of a
   stale `If-Match`; the error body shape; whether bank transactions are reachable through the standard API.
+
+### 7.2 MYOB Business (`myob`)
+
+- Notes: `vendors/myob.md`.
+- First adapter: `v2`, chosen by the `x-myobapi-version` header. Cloud host `https://api.myob.com/accountright`; the
+  desktop and network hosts of AccountRight are out of scope.
+- Markets: Australia and New Zealand. Each company file has a two-letter country.
+- Auth: OAuth 2.0 authorization code at `secure.myob.com`, with granular scopes (`sme-general-ledger`, `sme-sales`,
+  `sme-purchases`, `sme-banking`, `sme-contacts-customer`, `sme-contacts-supplier` and others). The redirect returns a
+  `businessId` that names the company file in every path: one company per sign-in. Every call also sends the app's
+  `x-myobapi-key`. Whether the company file credentials header (`x-myobapi-cftoken`) is still needed for MYOB Business
+  files is unsettled.
+- Contacts: customers and suppliers are separate objects: `contactRoles: separate`.
+- Objects: accounts, customers, suppliers, items, tax codes (read only for MYOB Business files), sales invoices (credit
+  notes are invoices with status `Credit`), credit settlements and refunds, bills (debits are bills with status
+  `Debit`), debit settlements and refunds, customer payments, supplier payments, general journals, spend money and
+  receive money, bank feed statement lines (read), currencies (read, one current rate each, no history), jobs and
+  categories (the tracking concepts), attachments on spend money and item bills. The combined `/Sale/Invoice` and
+  `/Purchase/Bill` endpoints only read; writes go through the per-layout endpoints, which are unsettled.
+- Sync: `$filter` on `LastModified` where the object has it (`best_effort`). No deleted-record feed for objects; the
+  journal transaction history report marks deleted journals (`OperationType` `Deleted`).
+- Reports: native balance sheet and profit and loss (cash or accrual basis). Trial balance from the account register
+  (monthly activity per account). Aged receivables and payables are computed from open invoices and bills. General
+  ledger from the journal transaction history.
+- Limits: a daily and a per-second limit per API key, answered with HTTP 403 and `RateLimitError`, not 429. The numbers
+  are shown only after an app is registered. Start with 5 per second and 4 concurrent, marked as a guess in a comment
+  beside the value. Page size at most 1000 (5000 for contacts and the account register).
+- Sandbox access, for the owner: needs a paid developer program membership: Developer Access is $110 a month (GST
+  included; currency not stated, the program is Australian) and includes a shared sandbox company file. MYOB sends the
+  sandbox invitation after the API access request; lead time is not stated.
+- Unsettled: rate limit numbers; access and refresh token lifetimes (the docs show 1200 seconds as an example); the
+  per-layout invoice and bill endpoints for writes; the `LastModified` filter on each object; account type values;
+  base currency (not on any settings page read); the 2026 scope changes and re-consent dates; attachment size limits.
