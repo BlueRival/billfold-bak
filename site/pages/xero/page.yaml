@@ -1,0 +1,8 @@
+schema: 2
+type: content
+label: Xero
+title: Xero connector for billfold - BlueRival
+description: The connector that links billfold to Xero organisations.
+hero:
+  title: Xero connector
+  lead: The package @billfold/xero links billfold to Xero organisations.

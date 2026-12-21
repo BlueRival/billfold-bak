@@ -1,0 +1,8 @@
+schema: 2
+type: content
+label: QuickBooks Online
+title: QuickBooks Online connector for billfold - BlueRival
+description: The connector that links billfold to QuickBooks Online companies.
+hero:
+  title: QuickBooks Online connector
+  lead: The package @billfold/quickbooks links billfold to QuickBooks Online companies.

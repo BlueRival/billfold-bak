@@ -1,9 +1,10 @@
-// The pack test: packs the package exactly as it would be published, checks its files against
-// the allow list (bin/pack-rules.mts), installs the packed file into an empty project, and
-// loads each entry point there with import and with require (test/consumer/load.mjs). Then it
-// runs there the examples of the website's overview page (bin/example-rules.mts).
+// The pack test: packs core and each connector in connectors/ exactly as they would be published,
+// checks the files of each against its own allow list (bin/pack-rules.mts), installs the packed
+// files together into an empty project, and loads each entry point of each package there with
+// import and with require (test/consumer/load.mjs). Then it runs there the examples of the
+// website's overview page (bin/example-rules.mts).
 // npm prefers its cache, and fetches from the registry only what the cache lacks: the one
-// dependency, zod, has an exact version in package.json.
+// dependency, zod, has an exact version in each package.json.
 // `npm run test:pack` runs it.
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -33,6 +34,9 @@ const Packed = z.tuple([
 ]);
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const connectors = join(root, 'connectors');
+
+const Named = z.object({ name: z.string() });
 const examples = join(root, 'site', 'pages', 'overview', 'examples');
 
 // A program that runs longer than this, in milliseconds, is stopped.
@@ -42,10 +46,29 @@ function npm(args: readonly string[], cwd: string): string {
   return execFileSync('npm', args, { cwd, encoding: 'utf8' });
 }
 
-// Packs into the folder, with the build that "prepack" runs. Returns the packed file's path
-// and the paths of the files in it.
-function pack(folder: string): { file: string; files: readonly string[] } {
-  const output = npm(['pack', '--json', '--pack-destination', folder], root);
+/** One package as packed: its name, the packed file, and what is wrong with its contents. */
+interface Packed {
+  readonly name: string;
+  readonly file: string;
+  readonly problems: readonly string[];
+}
+
+/** The folders of the packages, core first: its "prepack" builds the connectors too. */
+function packageFolders(): readonly string[] {
+  const ids = readdirSync(connectors, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+    .toSorted((one, other) => one.localeCompare(other));
+  return [root, ...ids.map(id => join(connectors, id))];
+}
+
+// Packs the package in the source folder into the folder. Returns the packed file's path and
+// the paths of the files in it.
+function pack(
+  source: string,
+  folder: string,
+): { file: string; files: readonly string[] } {
+  const output = npm(['pack', '--json', '--pack-destination', folder], source);
   const [packed] = Packed.parse(JSON.parse(output.slice(output.indexOf('['))));
   return {
     file: join(folder, packed.filename),
@@ -53,7 +76,20 @@ function pack(folder: string): { file: string; files: readonly string[] } {
   };
 }
 
-function installAndLoad(folder: string, file: string): void {
+function packChecked(source: string, folder: string): Packed {
+  const { file, files } = pack(source, folder);
+  const text = readFileSync(join(source, 'package.json'), 'utf8');
+  const manifest = Manifest.and(Named).parse(JSON.parse(text));
+  return {
+    name: manifest.name,
+    file,
+    problems: packProblems(files, manifest).map(
+      problem => `${manifest.name}: ${problem}`,
+    ),
+  };
+}
+
+function installAndLoad(folder: string, packed: readonly Packed[]): void {
   writeFileSync(join(folder, 'package.json'), '{ "private": true }\n');
   const flags = [
     '--prefer-offline',
@@ -61,12 +97,12 @@ function installAndLoad(folder: string, file: string): void {
     '--no-audit',
     '--no-fund',
   ];
-  npm(['install', ...flags, file], folder);
+  npm(['install', ...flags, ...packed.map(one => one.file)], folder);
   copyFileSync(
     join(root, 'test', 'consumer', 'load.mjs'),
     join(folder, 'load.mjs'),
   );
-  execFileSync(process.execPath, ['load.mjs'], {
+  execFileSync(process.execPath, ['load.mjs', ...packed.map(one => one.name)], {
     cwd: folder,
     stdio: 'inherit',
   });
@@ -129,19 +165,16 @@ function main(): number {
   const folder = join(scratch, 'project');
   mkdirSync(folder);
   try {
-    const { file, files } = pack(folder);
-    const manifest = Manifest.parse(
-      JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')),
-    );
-    if (!report(packProblems(files, manifest))) {
+    const packed = packageFolders().map(source => packChecked(source, folder));
+    if (!report(packed.flatMap(one => one.problems))) {
       return 1;
     }
-    installAndLoad(folder, file);
+    installAndLoad(folder, packed);
     if (!report(runExamples(folder))) {
       return 1;
     }
     console.log(
-      `The packed package holds ${String(files.length)} files, loads, and runs the examples.`,
+      `The packed packages (${packed.map(one => one.name).join(', ')}) load, and the examples run.`,
     );
     return 0;
   } finally {
