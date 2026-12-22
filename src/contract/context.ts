@@ -1,5 +1,4 @@
 import type { Credentials, Tenant } from '../model/credentials';
-import type { Access } from '../model/options';
 import type { Clock } from './clock';
 import type { HttpClient } from './http';
 import type { Logger } from './logger';
@@ -15,7 +14,6 @@ export interface AuthContext {
 export interface CallContext extends AuthContext {
   /** The company of the connection. */
   readonly tenant: Tenant;
-  readonly access: Access;
   /** Refreshed already when they needed it. */
   readonly credentials: Credentials;
   readonly signal: AbortSignal;

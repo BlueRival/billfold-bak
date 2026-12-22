@@ -10,7 +10,7 @@ import { AdapterId } from '../model/credentials';
 import type { CredentialsPayload, Tenant } from '../model/credentials';
 import { createError } from '../model/errors';
 import { Capabilities } from '../model/operations';
-import type { LimitRule } from '../model/options';
+import type { Access, LimitRule } from '../model/options';
 import type { ConnectorId } from '../model/primitives';
 import { err, ok } from '../model/result';
 import type { Result } from '../model/result';
@@ -110,10 +110,16 @@ interface Opening {
   readonly onVersionGone: (canRepeat: boolean) => void;
 }
 
+/** A call's context, and the access of the sign-in, which core keeps to itself. */
+interface Opened {
+  readonly ctx: CallContext;
+  readonly access: Access;
+}
+
 async function openContext(
   settings: CallerSettings,
   { adapter, signal = new AbortController().signal, onVersionGone }: Opening,
-): Promise<Result<CallContext>> {
+): Promise<Result<Opened>> {
   const { keeper, tenant, owner, limiter, services, timeoutMs } = settings;
   const payload = await keeper.current(signal);
   if (!payload.ok) {
@@ -133,7 +139,8 @@ async function openContext(
     onVersionGone,
   });
   const { clock, logger } = services;
-  return ok({ http, clock, logger, tenant, access, credentials, signal });
+  const ctx = { http, clock, logger, tenant, credentials, signal };
+  return ok({ ctx, access });
 }
 
 /** Tells the operator in time that a version of the vendor's API ends. */
@@ -154,7 +161,7 @@ function warnOfEnd(
 function findServing(
   { configured, services }: CallerSettings,
   { adapterId, capabilities }: Inspection,
-  access: CallContext['access'],
+  access: Access,
 ): Result<Serving> {
   const adapter = configured.adapters.find(one => one.id === adapterId);
   if (adapter === undefined) {
@@ -170,11 +177,15 @@ async function inspect(settings: CallerSettings): Promise<Result<Serving>> {
   const { logger } = services;
   return await guard(logger, async () => {
     const [adapter] = configured.adapters;
-    const ctx = await openContext(settings, { adapter, onVersionGone: ignore });
-    if (!ctx.ok) {
-      return ctx;
+    const opened = await openContext(settings, {
+      adapter,
+      onVersionGone: ignore,
+    });
+    if (!opened.ok) {
+      return opened;
     }
-    const answer = await configured.inspect(ctx.value);
+    const { ctx, access } = opened.value;
+    const answer = await configured.inspect(ctx);
     const found = answer.ok
       ? validateAnswer(InspectionSchema, answer.value, {
           logger,
@@ -184,7 +195,7 @@ async function inspect(settings: CallerSettings): Promise<Result<Serving>> {
     if (!found.ok) {
       return found;
     }
-    return findServing(settings, found.value, ctx.value.access);
+    return findServing(settings, found.value, access);
   });
 }
 
@@ -235,7 +246,7 @@ class HandleCaller implements Caller {
     }
     const { adapter } = place.value;
     const result = await guard(this.services.logger, async () => {
-      const ctx = await openContext(this.#settings, {
+      const opened = await openContext(this.#settings, {
         adapter,
         signal: call.signal,
         onVersionGone: canRepeat => {
@@ -243,9 +254,9 @@ class HandleCaller implements Caller {
         },
       });
       const wrap = this.#wrapper(adapter);
-      return ctx.ok
-        ? await plan.value.work({ ...place.value, ctx: ctx.value, wrap })
-        : ctx;
+      return opened.ok
+        ? await plan.value.work({ ...place.value, ctx: opened.value.ctx, wrap })
+        : opened;
     });
     return { result, adapter, hasCursor, gone };
   }
