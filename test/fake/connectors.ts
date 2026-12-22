@@ -377,6 +377,12 @@ export function allocatedOnCreate(): FakeSystem {
   return everything({ credit_note: { fields: Object.fromEntries(fields) } });
 }
 
+/** The same product, where a payment must say what it pays. */
+export function allocatedPayments(): FakeSystem {
+  const needed = { fields: { allocations: { create: 'required' } } } as const;
+  return everything({ payment: needed, bill_payment: needed });
+}
+
 function everything(
   differences: Readonly<Partial<Record<RecordType, Difference>>>,
 ): FakeSystem {
