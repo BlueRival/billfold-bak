@@ -77,16 +77,20 @@ export type Classification =
 
 export type Classifier = (response: HttpResponse) => Classification;
 
+/**
+ * Each method takes a classifier for this request only. Without one, the response is read by the
+ * classifier of the context: the adapter's in a call, the connector's sign-in classifier in sign-in.
+ */
 export interface HttpClient {
   /** Sends the request and reads the body of a good response as JSON, through the schema. */
   json<T>(
     request: HttpRequest,
     schema: z.ZodType<T>,
-    classify: Classifier,
+    classify?: Classifier,
   ): Promise<Result<{ readonly value: T; readonly response: HttpResponse }>>;
   /** Sends the request and hands on a good response as it is. */
   text(
     request: HttpRequest,
-    classify: Classifier,
+    classify?: Classifier,
   ): Promise<Result<HttpResponse>>;
 }

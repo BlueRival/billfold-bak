@@ -72,7 +72,7 @@ function createKeeper(
     connectorId: first.connectorId,
     renew: async (old, signal) => {
       const answer = await auth.refresh(
-        createAuthContext(services, signal),
+        createAuthContext(services, { signal, classify: auth.classify }),
         old,
       );
       const told = { logger, operation: 'credentials.refresh' };

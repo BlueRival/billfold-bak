@@ -201,8 +201,9 @@ the old one and reads the records again.
 ### 4.1 Who does what
 
 - The connector builds each vendor request (method, URL, headers, body) and interprets each vendor response: it
-  supplies a `classify(response)` function that returns ok, retryable (with a delay if the vendor gave one), or a
-  unified error. The vendor's language stays in the connector.
+  supplies a `classify(response)` function per adapter, and one for sign-in, that returns ok, retryable (with a delay
+  if the vendor gave one), or a unified error. A request may bring its own. The vendor's language stays in the
+  connector.
 - Core sends the request: adds the bearer token, applies the limiter, the timeout and the abort signal, retries
   what `classify` marks retryable under core's policy, records `onRequest` metrics, and turns network failures into
   `unavailable` or `timeout`.

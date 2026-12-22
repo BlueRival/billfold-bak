@@ -35,6 +35,8 @@ export interface HttpSettings extends Line {
    * that must not be sent twice has gone out through this client.
    */
   readonly onVersionGone: (canRepeat: boolean) => void;
+  /** Reads a response when the request brings no classifier of its own. */
+  readonly classify: Classifier;
 }
 
 /** What a try came to. */
@@ -105,7 +107,7 @@ class Client implements HttpClient {
   async json<T>(
     request: HttpRequest,
     schema: z.ZodType<T>,
-    classify: Classifier,
+    classify?: Classifier,
   ): Promise<Result<{ readonly value: T; readonly response: HttpResponse }>> {
     const answer = await this.text(request, classify);
     if (!answer.ok) {
@@ -127,7 +129,7 @@ class Client implements HttpClient {
 
   async text(
     request: HttpRequest,
-    classify: Classifier,
+    classify: Classifier = this.#settings.classify,
   ): Promise<Result<HttpResponse>> {
     const result = await this.#send(request, classify);
     const { operation } = request;

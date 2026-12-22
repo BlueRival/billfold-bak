@@ -154,6 +154,14 @@ function toFinished(
   });
 }
 
+/** The context of one sign-in request, which nothing can abort. */
+function contextOf(services: Services, { classify }: ConnectorAuth) {
+  return createAuthContext(services, {
+    signal: new AbortController().signal,
+    classify,
+  });
+}
+
 /** Turns what the user came back with into credentials to save. */
 export async function finishSignIn(
   args: FinishSignInArguments,
@@ -169,7 +177,7 @@ export async function finishSignIn(
       return session;
     }
     const { redirectUri, pkceVerifier } = session.value;
-    const ctx = createAuthContext(services, new AbortController().signal);
+    const ctx = contextOf(services, auth);
     const grant = await auth.exchange(ctx, {
       ...input.value,
       redirectUri,
@@ -198,7 +206,7 @@ export async function revokeSignIn(
     if (!payload.ok) {
       return payload;
     }
-    const ctx = createAuthContext(services, new AbortController().signal);
+    const ctx = contextOf(services, auth);
     return auth.revoke === undefined
       ? err(createError('unsupported'))
       : await auth.revoke(ctx, payload.value.credentials);

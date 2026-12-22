@@ -131,6 +131,7 @@ async function openContext(
       replace: async refused => toToken(await keeper.replace(refused, signal)),
     },
     onVersionGone,
+    classify: adapter.classify,
   });
   const { clock, logger } = services;
   return ok({ http, clock, logger, tenant, access, credentials, signal });

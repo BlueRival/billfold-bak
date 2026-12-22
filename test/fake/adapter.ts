@@ -102,7 +102,7 @@ class Wire {
         ? {}
         : { body: { kind: 'json', value: this.#toBody(body) } }),
     };
-    const answer = await ctx.http.json(request, fromWire(schema), classify);
+    const answer = await ctx.http.json(request, fromWire(schema));
     return answer.ok ? ok(answer.value.value) : answer;
   }
 
