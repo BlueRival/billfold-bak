@@ -1,7 +1,8 @@
 // Measures the health of the repository and compares it with the bars in metrics.json. Fails
 // when a metric is worse than its bar. The run time of the tests depends on the machine, so
 // it is reported and fails nothing. The size of the package ratchets only from version 1.0.0,
-// so before that it is reported and fails nothing. With --update the bar of each metric that
+// so before that it is reported and fails nothing. The OpenSSF Scorecard score and the OpenSSF
+// Best Practices level come from their public APIs. With --update the bar of each metric that
 // is better moves.
 // test/bin/metrics.test.mts runs the comparison on made-up numbers.
 
@@ -10,6 +11,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+// The levels of OpenSSF Best Practices, lowest first. `none` is a project that is not registered.
+// https://github.com/coreinfrastructure/best-practices-badge/blob/main/doc/api.md
+const Level = z.enum(['none', 'in_progress', 'passing', 'silver', 'gold']);
+type Level = z.infer<typeof Level>;
 
 const Metrics = z
   .strictObject({
@@ -20,6 +26,8 @@ const Metrics = z
     lintWarnings: z.number(),
     packageBytes: z.number(),
     openVulnerabilities: z.number(),
+    scorecard: z.number().min(0).max(10),
+    bestPracticesLevel: Level,
   })
   .readonly();
 export type Metrics = z.infer<typeof Metrics>;
@@ -31,6 +39,8 @@ const HIGHER_IS_BETTER: readonly Name[] = [
   'lineCoverage',
   'branchCoverage',
   'testCount',
+  'scorecard',
+  'bestPracticesLevel',
 ];
 const DEPENDS_ON_THE_MACHINE: readonly Name[] = ['testSeconds'];
 const RATCHETS_FROM_1_0_0: readonly Name[] = ['packageBytes'];
@@ -42,10 +52,14 @@ type Comparison = {
 
 /** Which measured metrics are worse than their bars, and which are better. */
 export function compare(bars: Metrics, measured: Metrics): Comparison {
+  const value = (metrics: Metrics, name: Name): number => {
+    const found = metrics[name];
+    return typeof found === 'number' ? found : Level.options.indexOf(found);
+  };
   const gain = (name: Name): number =>
     HIGHER_IS_BETTER.includes(name)
-      ? measured[name] - bars[name]
-      : bars[name] - measured[name];
+      ? value(measured, name) - value(bars, name)
+      : value(bars, name) - value(measured, name);
   return {
     worse: Name.options.filter(name => gain(name) < 0),
     better: Name.options.filter(name => gain(name) > 0),
@@ -79,6 +93,47 @@ const Packed = z.tuple([z.object({ unpackedSize: z.number() })]);
 const Audit = z.object({
   metadata: z.object({ vulnerabilities: z.object({ total: z.number() }) }),
 });
+
+const Scorecard = z.object({ score: z.number().min(0).max(10) });
+// A search by the address of the repository finds at most one project.
+const BestPractices = z
+  .array(z.object({ badge_level: Level.exclude(['none']) }))
+  .max(1);
+
+/** The score in the text of an answer of the Scorecard API. */
+export function scorecardScore(answer: string): number {
+  return Scorecard.parse(JSON.parse(answer)).score;
+}
+
+/** The level in the text of an answer of the Best Practices search by repository address. */
+export function bestPracticesLevel(answer: string): Level {
+  return BestPractices.parse(JSON.parse(answer))[0]?.badge_level ?? 'none';
+}
+
+const REPOSITORY = 'github.com/BlueRival/billfold';
+
+async function fetchText(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`${url} answered ${String(response.status)}.`);
+  }
+  return await response.text();
+}
+
+async function measureOpenSsf(): Promise<
+  Pick<Metrics, 'scorecard' | 'bestPracticesLevel'>
+> {
+  const [scorecard, bestPractices] = await Promise.all([
+    fetchText(`https://api.scorecard.dev/projects/${REPOSITORY}`),
+    fetchText(
+      `https://www.bestpractices.dev/projects.json?url=${encodeURIComponent(`https://${REPOSITORY}`)}`,
+    ),
+  ]);
+  return {
+    scorecard: scorecardScore(scorecard),
+    bestPracticesLevel: bestPracticesLevel(bestPractices),
+  };
+}
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const barsFile = join(root, 'metrics.json');
@@ -140,7 +195,7 @@ function measureVulnerabilities(): number {
   return Audit.parse(JSON.parse(run.stdout)).metadata.vulnerabilities.total;
 }
 
-function measure(): Metrics {
+async function measure(): Promise<Metrics> {
   execFileSync(process.execPath, [join(root, 'bin', 'build.mts')], {
     stdio: 'inherit',
   });
@@ -149,13 +204,14 @@ function measure(): Metrics {
     lintWarnings: measureLint(),
     packageBytes: measurePackage(),
     openVulnerabilities: measureVulnerabilities(),
+    ...(await measureOpenSsf()),
   };
 }
 
 // Prints each metric with its bar. Returns the exit code: 0 when none is worse.
-function main(update: boolean): number {
+async function main(update: boolean): Promise<number> {
   const bars = Metrics.parse(JSON.parse(readFileSync(barsFile, 'utf8')));
-  const measured = measure();
+  const measured = await measure();
   const { worse, better } = compare(bars, measured);
   for (const name of Name.options) {
     const verdict = worse.includes(name) ? ' WORSE' : '';
@@ -175,5 +231,5 @@ function main(update: boolean): number {
 }
 
 if (import.meta.main) {
-  process.exitCode = main(process.argv.includes('--update'));
+  process.exitCode = await main(process.argv.includes('--update'));
 }
