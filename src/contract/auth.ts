@@ -2,6 +2,7 @@ import type { Credentials, Tenant } from '../model/credentials';
 import type { Access } from '../model/options';
 import type { Result } from '../model/result';
 import type { AuthContext } from './context';
+import type { Classifier } from './http';
 
 export interface SignInUrlInput {
   readonly redirectUri: string;
@@ -27,6 +28,8 @@ export interface Grant {
 
 /** How a connector signs a user in. */
 export interface ConnectorAuth {
+  /** Reads the responses of the vendor's sign-in service, unless a request brings its own. */
+  readonly classify: Classifier;
   /** The address of the vendor's sign-in page. It sends nothing. */
   signInUrl(input: SignInUrlInput): string;
   /** Turns the code of the callback into credentials, and finds the companies they reach. */

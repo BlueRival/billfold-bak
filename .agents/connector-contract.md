@@ -102,6 +102,10 @@ schedule. A connector package can serve all of them at the same time. No host se
 
 ```ts
 export interface ConnectorAuth {
+  // Reads the responses of the vendor's sign-in service: the default classifier of every request made in an
+  // AuthContext (exchange, refresh, revoke).
+  readonly classify: Classifier;
+
   // Build the address of the vendor's sign-in page. Pure; no I/O.
   signInUrl(input: {
     redirectUri: string; state: string; access: 'read' | 'read_write'; pkceChallenge?: string;
@@ -268,10 +272,10 @@ export type Classification =
       readonly vendorCode?: string };       // logged by core, never returned to the host
 
 export interface HttpClient {
-  // Sends, applies core policy, classifies with `classify`. On 'ok' parses the body as JSON and returns it through
+  // Sends, applies core policy, classifies the response. On 'ok' parses the body as JSON and returns it through
   // the schema. This is the single trust boundary where unknown data becomes typed.
-  json<T>(request: HttpRequest, schema: z.ZodType<T>, classify: Classifier): Promise<Result<{ value: T; response: HttpResponse }>>;
-  text(request: HttpRequest, classify: Classifier): Promise<Result<HttpResponse>>;
+  json<T>(request: HttpRequest, schema: z.ZodType<T>, classify?: Classifier): Promise<Result<{ value: T; response: HttpResponse }>>;
+  text(request: HttpRequest, classify?: Classifier): Promise<Result<HttpResponse>>;
 }
 export type Classifier = (response: HttpResponse) => Classification;
 ```
@@ -282,6 +286,11 @@ export type Classifier = (response: HttpResponse) => Classification;
 - Each adapter has one `classify.ts` that knows the vendor's error shapes. Status codes alone are not enough for
   several vendors (QuickBooks returns faults with 400; Xero returns validation errors in 400 with an element list;
   Zoho returns a `code` field with 200 or 4xx). Classification reads the body when needed.
+- Which classifier reads a response: the one the request passes, when it passes one; otherwise the default of the
+  context. In a CallContext the default is `Adapter.classify` of the adapter serving the call; `inspect` runs in the
+  context of the connector's first adapter, so that adapter's. In an AuthContext it is `ConnectorAuth.classify`. A
+  request passes its own classifier only when it needs a different reading, for example to name the unified field a
+  write refusal is about.
 - Core handles: network errors, aborts, timeouts, the 401 refresh-and-retry, and retries per the policy.
 
 ## 8. Pagination helpers

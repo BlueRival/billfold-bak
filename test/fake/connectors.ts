@@ -135,7 +135,7 @@ async function readCompanies(
       ? {}
       : { auth: 'none', headers: { authorization } }),
   };
-  const answer = await http.json(request, Companies, classify);
+  const answer = await http.json(request, Companies);
   return answer.ok ? ok(answer.value.value) : answer;
 }
 
@@ -153,7 +153,7 @@ function authOf(host: string): ConnectorAuth {
       retrySafe: false,
       auth: 'none',
     };
-    const answer = await http.json(request, Token, classify);
+    const answer = await http.json(request, Token);
     if (!answer.ok) {
       return answer;
     }
@@ -169,6 +169,7 @@ function authOf(host: string): ConnectorAuth {
     );
   };
   return {
+    classify,
     signInUrl: ({ state, redirectUri }) =>
       `${host}/sign-in?${new URLSearchParams({ state, redirectUri }).toString()}`,
     exchange: async (ctx, { callbackParams: { code = '' } }) => {

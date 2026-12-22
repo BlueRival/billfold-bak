@@ -55,7 +55,13 @@ export function fakeConnector({
     configFields: [],
     configure: () =>
       ok({
-        auth: { exchange: unused, refresh: unused, ...auth, signInUrl },
+        auth: {
+          classify: () => ({ kind: 'ok' }),
+          exchange: unused,
+          refresh: unused,
+          ...auth,
+          signInUrl,
+        },
         adapters,
         inspect,
       }),

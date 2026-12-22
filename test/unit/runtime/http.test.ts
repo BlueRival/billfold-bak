@@ -46,6 +46,9 @@ const MEANINGS: Readonly<Record<number, Classification>> = {
   },
   503: { kind: 'retry', reason: 'unavailable' },
 };
+// A classifier that a request brings in place of the client's own.
+const instead = (): Classification => ({ kind: 'error', code: 'not_found' });
+
 const classify = ({ status }: { readonly status: number }): Classification =>
   MEANINGS[status] ?? { kind: 'error', code: 'internal' };
 
@@ -83,6 +86,7 @@ function setup(answers: readonly Answer[], change: Partial<HttpSettings> = {}) {
     onVersionGone: canRepeat => {
       gone.push(canRepeat);
     },
+    classify,
     ...change,
   });
   const send = async (request: HttpRequest) =>
@@ -369,6 +373,20 @@ describe('what the HTTP client makes of an answer', () => {
     // A write has gone out by now, so the whole call must not be repeated.
     await send(READ);
     expect(gone).toEqual([true, false]);
+  });
+
+  it('classifies with its own classifier unless the request brings one', async () => {
+    const { clock, client } = setup([{ status: 503 }]);
+    const total = z.object({ total: z.int() });
+    expect(await clock.run(client.text(READ))).toMatchObject(
+      failure('unavailable'),
+    );
+    expect(await clock.run(client.text(READ, instead))).toMatchObject(
+      failure('not_found'),
+    );
+    expect(await clock.run(client.json(READ, total, instead))).toMatchObject(
+      failure('not_found'),
+    );
   });
 
   it('reads JSON through the schema', async () => {

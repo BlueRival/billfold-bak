@@ -1,4 +1,5 @@
 import type { AuthContext } from '../contract/context';
+import type { Classifier } from '../contract/http';
 import { createError } from '../model/errors';
 import { err } from '../model/result';
 import { createHttpClient } from './http';
@@ -12,7 +13,10 @@ const ignore = (): void => undefined;
 /** What a connector has for the requests that get, refresh or end a sign-in. */
 export function createAuthContext(
   services: Services,
-  signal: AbortSignal,
+  {
+    signal,
+    classify,
+  }: { readonly signal: AbortSignal; readonly classify: Classifier },
 ): AuthContext {
   const { clock, logger } = services;
   const http = createHttpClient({
@@ -22,6 +26,7 @@ export function createAuthContext(
     limits: [],
     tokens: { current: noToken, replace: noToken },
     onVersionGone: ignore,
+    classify,
   });
   return { http, clock, logger };
 }
