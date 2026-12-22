@@ -227,7 +227,6 @@ Rules for handlers:
 ```ts
 export interface CallContext {
   readonly tenant: Tenant;                 // the company of this handle
-  readonly access: 'read' | 'read_write';
   readonly credentials: Credentials;       // fresh: core refreshed it if needed
   readonly http: HttpClient;               // adds bearer auth, limiter, retries, timeout
   readonly clock: Clock;

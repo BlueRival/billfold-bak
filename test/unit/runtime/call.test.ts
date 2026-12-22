@@ -218,12 +218,9 @@ describe('a call', () => {
     };
     expect(await caller.run(call(work))).toStrictEqual(ok('v2'));
     expect(seen).toMatchObject([
-      {
-        tenant: TENANT,
-        access: 'read_write',
-        credentials: PAYLOAD.credentials,
-      },
+      { tenant: TENANT, credentials: PAYLOAD.credentials },
     ]);
+    expect(seen[0]).not.toHaveProperty('access');
     expect(waitedFor).toStrictEqual([['fake:tenant:company-1:concurrency']]);
     expect(sent[0]?.headers).toMatchObject({ authorization: 'Bearer token-1' });
   });
