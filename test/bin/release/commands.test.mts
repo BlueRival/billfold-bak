@@ -105,6 +105,40 @@ describe('a release script that reads no repository, run as a command', () => {
     assert.deepEqual(ran, { status: 0, stdout: 'wait\n', stderr: '' });
   });
 
+  it('queue-head reads the 64 character commit ids of a SHA-256 repository', () => {
+    const ran = run('queue-head.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        READ: 'a'.repeat(64),
+        PUSHED: 'a'.repeat(64),
+        SEEN: 'false',
+        READS: '0',
+        LIMIT: '24',
+      },
+    });
+
+    assert.deepEqual(ran, { status: 0, stdout: 'pushed\n', stderr: '' });
+  });
+
+  it('queue-head fails when a commit id has neither 40 nor 64 characters', () => {
+    const ran = run('queue-head.mts', [], {
+      cwd: ANYWHERE,
+      environment: {
+        READ: 'a'.repeat(41),
+        PUSHED: 'a'.repeat(64),
+        SEEN: 'false',
+        READS: '0',
+        LIMIT: '24',
+      },
+    });
+
+    assert.equal(ran.status, 1);
+    assert.match(
+      ran.stderr,
+      /^READ, PUSHED, SEEN, READS or LIMIT is not valid:\n /u,
+    );
+  });
+
   it('queue-head fails, and says why, when a read is not a commit', () => {
     const ran = run('queue-head.mts', [], {
       cwd: ANYWHERE,

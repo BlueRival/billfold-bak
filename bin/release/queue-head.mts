@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { parseWith } from './parse.mts';
 import { queueHead } from './queue-head-rules.mts';
 
-const commit = z.string().regex(/^[0-9a-f]{40}$/u);
+// A commit id: 40 hex characters with SHA-1, 64 with SHA-256, which this repository uses.
+const commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u);
 const count = z
   .string()
   .regex(/^\d{1,4}$/u)
