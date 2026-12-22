@@ -1,5 +1,10 @@
 import { beforeAll, expect, test } from 'vitest';
-import { fullBooks, rolesFromDocuments, smallBooks } from '../fake/connectors';
+import {
+  allocatedPayments,
+  fullBooks,
+  rolesFromDocuments,
+  smallBooks,
+} from '../fake/connectors';
 import { faultsOf, map, records, warmUp } from '../fake/breaks';
 import { createError } from '../../src/model/errors';
 import { err } from '../../src/model/result';
@@ -11,6 +16,7 @@ test.each([
   ['very little', smallBooks],
   ['everything', fullBooks],
   ['everything but give a contact a role', rolesFromDocuments],
+  ['everything but take a payment that pays nothing', allocatedPayments],
 ])('a connector that can do %s has no faults', async (_, make) => {
   expect(await faultsOf(make)).toEqual([]);
 });

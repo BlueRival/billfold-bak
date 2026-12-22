@@ -197,9 +197,14 @@ const UNCHECKED = 'It cannot be checked, because nothing can be created.';
 /**
  * A sample that nothing uses: a system may lock a record that has been used, such as a credit
  * allocated to a document, so the record made to be voided or deleted carries no allocations.
+ * A record that must have them, such as a payment, keeps them.
  */
-const unused = (sample: Fields): Fields =>
-  'allocations' in sample ? { ...sample, allocations: [] } : sample;
+function unused(sample: Fields, { table }: Subject): Fields {
+  const { allocations } = tableFor(table, sample).fields;
+  return 'allocations' in sample && allocations?.create !== 'required'
+    ? { ...sample, allocations: [] }
+    : sample;
+}
 
 /** Creates a record to take away again. Nothing else is made to depend on it. */
 async function createSpare(
@@ -211,7 +216,7 @@ async function createSpare(
   const { kit, findings } = session;
   const sample = makes
     .map(make => sampleOf(subject, { make, kit, write: 'create' }))
-    .flatMap(one => [unused(one), one])
+    .flatMap(one => [unused(one, subject), one])
     .find(one => refusedIn(one, subject).length === 0);
   if (sample === undefined) {
     findings.add(`${type}.${operation}`, UNCHECKED);

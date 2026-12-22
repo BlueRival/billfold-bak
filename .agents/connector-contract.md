@@ -429,7 +429,8 @@ updated has allocations, the suite takes `rejected` with reason `record_in_use` 
 Each type that lists `update` still needs one update that works: when every update of a type is refused as in use, the
 suite reports it.
 The record the suite makes to void or to delete carries no allocations when the system takes a sample without them, so
-a void or a delete is never refused because the record is in use.
+a void or a delete is never refused because the record is in use. A record that must have allocations, such as a
+payment in some systems, keeps them.
 
 For a real connector it runs in `npm run test:live`, against the vendor's sandbox, and a connector release needs it to
 pass for every adapter. It is not part of `npm test`: there the connector's own unit tests, the contract suite and one or
