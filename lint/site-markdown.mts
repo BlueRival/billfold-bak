@@ -290,7 +290,8 @@ const TEXT_RULES: readonly (readonly [RegExp, string])[] = [
 
 /** What a reader sees of some HTML: no tags, and each character reference as one character. */
 function shown(html: string): string {
-  return html.replace(/<[^>]+>/gu, '').replace(/&[#\w]+;/gu, '.');
+  const outsideTags = html.split(/<[^>]+>/u).join('');
+  return outsideTags.replace(/&[#\w]+;/gu, '.');
 }
 
 /** The problems of the text of a page that the website finds once the page is built. */
