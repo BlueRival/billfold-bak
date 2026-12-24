@@ -43,20 +43,22 @@ Default limits below are starting values in each adapter. The `limits` argument 
   the number of values: 500 ids (a URL of about 6,000 characters) are answered, 1,000 are refused with 400 and 2,000
   with 414. The connector asks for 100 ids at a time.
 - Tax rates: a unified tax rate is a TaxCode, because lines and items name a TaxCode. Its `ratePercent` is the exact
-  decimal sum of the `RateValue` of each TaxRate the code names. The code that is not taxable (NON) is 0 percent.
+  decimal sum of what each TaxRate of the code charges. The code that is not taxable (NON) is 0 percent.
   `appliesTo` says which of the sales and purchase rate lists have rates. A code is left out when it has no rates
   (TAX and the other pseudo codes), when its sales and purchase rates differ, when it names a rate that has no value,
-  or when a rate is charged other than on the amount: the TaxCode page and the XSD do not say how `TaxOnTax` and
-  `TaxOnAmountPlusTax` compound. `modifiedSince` is `none`, because a change to a TaxRate does not change the code.
+  or when a rate is charged in a way that is not known. `modifiedSince` is `none`, because a change to a TaxRate does not change the code.
 - Settled by sandbox calls on 2026-12-20: only `select * from TaxCode` with no filter answers with the pseudo codes
   TAX, NON and CustomSalesTax; any `WHERE` leaves them out. The TaxCode query ignores `MAXRESULTS`, so a list is one
   page. `where Active = false` answers with the inactive codes. `GET taxcode/NON` and `taxcode/TAX` answer fault
   2030, so a read of one code reads the list. An `IN` list naming NON or TAX answers fault 2090. Every rate list is
   an object `{TaxRateDetail: [...]}`.
+- Compound taxes, settled in a Canadian sandbox company on 2026-12-24 (#144). A rate charged `TaxOnTax` is charged on
+  the tax just before it, in the order of `TaxOrder`; one charged `TaxOnAmountPlusTax` on the amount and the tax just
+  before it. Earlier taxes do not count: on an invoice of 100, 13 and 10 percent on the amount and then 5 percent on
+  amount plus tax gave 5.50, which is 5 percent of 110. Each tax is rounded to the cent on the document.
 - Unsettled until a company with such codes is available: whether the plain TaxCode query ever answers with
   inactive codes (the connector filters them by `Active` either way; the sandbox company has none, and a TaxCode
-  cannot be made inactive through the API), and how `TaxOnTax` and `TaxOnAmountPlusTax` compound (until then those
-  codes are left out).
+  cannot be made inactive through the API).
 - Tax rates of lines and items: a line's `TaxCodeRef` is its `taxRateId`. On a US line it is TAX or NON, and TAX
   stands for the document's `TxnTaxDetail.TxnTaxCodeRef` (the XSD: the US model has "a single tax code for the entire
   transaction"); a TAX line of a document without one has no tax rate. An item's `SalesTaxCodeRef` and
