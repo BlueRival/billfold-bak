@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.9 - 2026-12-24
+
+- Internal: built and checked with TypeScript 7.1.2. change_scope: revision Closes #180
+
 ## 0.0.8 - 2026-12-24
 
 - Internal: a failed publish shows npm's reason.
