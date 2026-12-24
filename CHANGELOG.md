@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.18 - 2026-12-24
+
+- Internal: research notes for Sage Accounting.
+
 ## 0.0.17 - 2026-12-24
 
 - QuickBooks: the currency of a new customer or vendor can be set.
