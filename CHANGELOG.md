@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.24 - 2026-12-24
+
+- QuickBooks: a tax inclusive document without inclusive line amounts no longer stops the list it is in.
+
 ## 0.0.23 - 2026-12-24
 
 - QuickBooks: tax codes with a tax charged on another tax are listed, with their exact rate.
