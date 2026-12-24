@@ -62,14 +62,12 @@ jobs:
         with:
           fail-on-severity: moderate
 
-  # Coverage to Codecov and the SonarQube Cloud quality gate, from one test run. Each runs
-  # once the repository is registered with the service: Codecov when the repository variable
-  # CODECOV_ENABLED is true (the upload signs in with the workflow's OIDC token, no secret),
-  # SonarQube Cloud when the variables SONAR_ORGANIZATION and SONAR_PROJECT_KEY and the
-  # secret SONAR_TOKEN are set. This is the only job in the repository that uses a secret.
+  # Coverage to Codecov, once the repository variable CODECOV_ENABLED is true. The upload signs
+  # in with the workflow's OIDC token, so there is no secret. SonarQube Cloud needs no job: it
+  # analyzes every push and pull request by itself (.sonarcloud.properties).
   quality:
     name: Coverage and quality gate
-    if: vars.CODECOV_ENABLED == 'true' || vars.SONAR_ORGANIZATION != ''
+    if: vars.CODECOV_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -78,26 +76,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # SonarQube Cloud reads the history to tell new code from old
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npx vitest run --coverage
-      - if: vars.CODECOV_ENABLED == 'true'
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
           files: ./coverage/lcov.info
           disable_search: true
           fail_ci_if_error: true
-      - if: vars.SONAR_ORGANIZATION != '' && vars.SONAR_PROJECT_KEY != ''
-        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          args: >-
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-            -Dsonar.qualitygate.wait=true
