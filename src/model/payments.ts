@@ -40,7 +40,7 @@ function allocationsTo(
         ({ documentType }) => kinds.includes(documentType),
         {
           path: ['documentType'],
-          message: `The document must be one of: ${kinds.join(', ')}.`,
+          error: `The document must be one of: ${kinds.join(', ')}.`,
         },
       ),
     )

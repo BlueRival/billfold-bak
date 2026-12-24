@@ -60,7 +60,7 @@ function isBalanced(lines: readonly JournalLineWrite[]): boolean {
 const EntryWrite = z.strictObject({
   ...EntryFields,
   lines: z.array(JournalLineWrite).min(2).readonly().refine(isBalanced, {
-    message: 'The debits and the credits must come to the same amount.',
+    error: 'The debits and the credits must come to the same amount.',
   }),
   /** True puts the entry in the books. False keeps it as a draft. */
   post: z.boolean(),
