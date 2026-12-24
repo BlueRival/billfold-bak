@@ -1,6 +1,6 @@
 {
-  "name": "billfold",
-  "version": "0.0.9",
+  "name": "@billfold/server",
+  "version": "0.0.10",
   "description": "One TypeScript interface for many online accounting systems. Test release: no connectors yet.",
   "keywords": [
     "accounting",
@@ -87,7 +87,7 @@
     "format": "prettier --write .",
     "lint": "npm run build && oxlint && node lint/suppressions.mts && node lint/ascii.mts",
     "typecheck": "tsc -p tsconfig.json",
-    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts && node test/consumer/load.mjs billfold",
+    "typecheck:package": "npm run build && tsc -p test/consumer/tsconfig.json && node lint/must-not-compile.mts && node test/consumer/load.mjs @billfold/server",
     "test": "vitest run --coverage",
     "test:live": "vitest run --config vitest.live.config.mts",
     "metrics": "node bin/metrics.mts",

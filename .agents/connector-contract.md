@@ -1,7 +1,7 @@
 # Connector contract
 
 The only interface between core and a connector. Core imports no connector; a connector imports only the
-public exports of core (`billfold` and `billfold/connector`). Everything here lives in core's `contract/`
+public exports of core (`@billfold/server` and `@billfold/server/connector`). Everything here lives in core's `contract/`
 layer.
 
 ## 1. The connector interface
@@ -302,7 +302,7 @@ Result. Core wraps it with the connector's and the adapter's id. A cursor from a
 
 ## 9. Connector checks
 
-`billfold/connector` exports `checkConnector(connector, options)`, which returns every fault it finds. The connector
+`@billfold/server/connector` exports `checkConnector(connector, options)`, which returns every fault it finds. The connector
 contract suite runs it, so a faulty connector does not ship, and hosts do not pay for the checks at run time. The faults:
 
 - the manifest or a config field fails its schema;
@@ -323,7 +323,7 @@ fixtures; the second knows nothing about it.
 
 ### 10.1 Connector contract suite
 
-`billfold/testkit` exports `runConnectorContract({ module, options, fixtures })` and returns every fault it finds, like the
+`@billfold/server/testkit` exports `runConnectorContract({ module, options, fixtures })` and returns every fault it finds, like the
 client suite. A connector's test file calls it once:
 
 ```ts
@@ -420,7 +420,7 @@ The case name is free text. The same `<object>/<case>.json` path in two adapter 
 
 ### 10.2 Client suite
 
-`billfold/testkit` exports `runClientSuite({ open })`. `open()` returns a connection handle, and that is
+`@billfold/server/testkit` exports `runClientSuite({ open })`. `open()` returns a connection handle, and that is
 all the suite gets. It is one client, written only against the unified interface, and it runs unchanged against every
 connector and every adapter. It has no option that says which one it is running on, and no connector may add a case to it or
 skip one.

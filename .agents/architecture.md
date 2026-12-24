@@ -2,16 +2,17 @@
 
 ## 1. Packages and folders
 
-Core is the npm package `billfold`, with `package.json` at the root of this repository. Each connector is its own npm
-package, `@billfold/<id>`, in its own repository, `BlueRival/billfold-<id>-connector` (`build-and-test.md` section 11).
+Core is the npm package `@billfold/server`, with `package.json` at the root of this repository. The npm package `billfold`,
+in `pointer/`, holds no code: it depends on `@billfold/server` and hands on its three entry points, so there is one copy of
+core whichever name a host imports. Nothing in this project imports `billfold`. Each connector is its own npm package, `@billfold/<id>`, in its own repository, `BlueRival/billfold-<id>-connector` (`build-and-test.md` section 11).
 A connector that has not moved yet is in `connectors/<id>/`, an npm workspace of the root. A host installs core and only
 the connectors it uses.
 
 | Import | Where | Contents |
 |---|---|---|
-| `billfold` | `src` | Unified model (schemas and types), runtime (connecting, signing in, credential refresh, HTTP, limits, retries, pagination), computed reports. |
-| `billfold/connector` | `src/contract` | The connector contract, for people who write connectors. |
-| `billfold/testkit` | `src/testkit` | Mock fetch, fake clock, fixture loader, and the connector contract suite, so third parties can build and verify their own connectors. |
+| `@billfold/server` | `src` | Unified model (schemas and types), runtime (connecting, signing in, credential refresh, HTTP, limits, retries, pagination), computed reports. |
+| `@billfold/server/connector` | `src/contract` | The connector contract, for people who write connectors. |
+| `@billfold/server/testkit` | `src/testkit` | Mock fetch, fake clock, fixture loader, and the connector contract suite, so third parties can build and verify their own connectors. |
 | `@billfold/quickbooks` | `billfold-quickbooks-connector` | Connector for QuickBooks Online. |
 | `@billfold/xero` | `billfold-xero-connector` | Connector for Xero. |
 | `@billfold/sage-intacct` | `billfold-sage-intacct-connector` | Connector for Sage Intacct (REST API). |
@@ -19,7 +20,7 @@ the connectors it uses.
 | `@billfold/freshbooks` | `billfold-freshbooks-connector` | Connector for FreshBooks. |
 | `@billfold/netsuite` | `billfold-netsuite-connector` | Connector for Oracle NetSuite (REST web services and SuiteQL). |
 
-The only runtime dependency of core is `zod`. A connector has `zod` as a dependency and `billfold` as a peer
+The only runtime dependency of core is `zod`. A connector has `zod` as a dependency and `@billfold/server` as a peer
 dependency, so a host has one copy of core. Core never imports a connector or the testkit. Connectors import core only
 through its two entry points, and never import each other. Lint enforces both.
 
@@ -50,7 +51,7 @@ record.
 ### 3.1 Connecting
 
 ```ts
-import * as billfold from 'billfold';
+import * as billfold from '@billfold/server';
 import { xero } from '@billfold/xero';
 import { quickbooks } from '@billfold/quickbooks';
 

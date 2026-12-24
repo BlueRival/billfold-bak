@@ -88,8 +88,8 @@ ES2023, and every strict option in `AGENTS.md` is on. `fetch` and the other web 
 - Size limits for library code and scripts: complexity 8, depth 3, 30 lines per function, 3 parameters, 15
   statements, 500 lines per file.
 - The library does not read `process.env`, `Date.now` or `Math.random`. They are passed in.
-- No import cycles. Core may not import a connector, and connectors import core only as `billfold` and
-  `billfold/connector`, and never each other. The rule for this is added with the first connector.
+- No import cycles. Core may not import a connector, and connectors import core only as `@billfold/server` and
+  `@billfold/server/connector`, and never each other. The rule for this is added with the first connector.
 - `lint/suppressions.mts` fails on a comment that switches a lint rule or the type check off.
 - `lint/ascii.mts` fails on a character outside ASCII in any text file of the repo.
 - `lint/site.mts` checks `site/` against the website's specification of that folder (`docs/oss-project-page.md` in
@@ -201,7 +201,9 @@ The release path, one pull request at a time (ported from BlueRival/asc):
    signs its build provenance, publishes it with npm trusted publishing, and creates the GitHub release. A release of
    core then asks the website to deploy.
 
-A connector's peer range on `billfold` is part of the code change that needs it; the release path does not rewrite it.
+A connector's peer range on `@billfold/server` is part of the code change that needs it; the release path does not rewrite it. The same
+holds for the range in `pointer/package.json`. The package `billfold` is released only when a file in `pointer/` changes,
+with the tag `billfold-v<version>`.
 
 ## 10. Documentation
 
@@ -220,8 +222,8 @@ A connector repository:
 
 - Meets the open-source standard in its own right, with one exception: the website folder `site/` stays in this
   repository, which holds a page per connector (standard item C13).
-- Has `billfold` as a peer dependency and, at an exact version, as a development dependency, installed from npm. It
-  uses `billfold/connector` to build and `billfold/testkit` to test. It never copies code from core.
+- Has `@billfold/server` as a peer dependency and, at an exact version, as a development dependency, installed from npm. It
+  uses `@billfold/server/connector` to build and `@billfold/server/testkit` to test. It never copies code from core.
 - Has the same toolchain, lint rules, TypeScript settings, metrics and release path as core, with its own
   `metrics.json`. A tag is `v<version>`.
 - Holds its own `.agents/`: the decisions and unsettled items for that vendor (from `connectors.md`), and the vendor's

@@ -1,7 +1,9 @@
-// The pack test: packs core and each connector in connectors/ exactly as they would be published,
+// The pack test: packs core, billfold (pointer/) and each connector in connectors/ exactly as they
+// would be published,
 // checks the files of each against its own allow list (bin/pack-rules.mts), installs the packed
 // files together into an empty project, and loads each entry point of each package there with
-// import and with require (test/consumer/load.mjs). Then it runs there the examples of the
+// import and with require (test/consumer/load.mjs). It checks that billfold gives the same values
+// and the same types as core, from one copy of core. Then it runs there the examples of the
 // website's overview page (bin/example-rules.mts).
 // npm prefers its cache, and fetches from the registry only what the cache lacks: the one
 // dependency, zod, has an exact version in each package.json.
@@ -59,7 +61,7 @@ function packageFolders(): readonly string[] {
     .filter(entry => entry.isDirectory())
     .map(entry => entry.name)
     .toSorted((one, other) => one.localeCompare(other));
-  return [root, ...ids.map(id => join(connectors, id))];
+  return [root, join(root, 'pointer'), ...ids.map(id => join(connectors, id))];
 }
 
 // Packs the package in the source folder into the folder. Returns the packed file's path and
@@ -106,6 +108,59 @@ function installAndLoad(folder: string, packed: readonly Packed[]): void {
     cwd: folder,
     stdio: 'inherit',
   });
+}
+
+// The entry points of core, as what follows the name of the package: '', '/connector', ...
+function coreEntries(): readonly string[] {
+  const text = readFileSync(join(root, 'package.json'), 'utf8');
+  return Object.keys(Manifest.parse(JSON.parse(text)).exports)
+    .filter(entry => entry !== './package.json')
+    .map(entry => entry.slice(1));
+}
+
+// A program that fails unless billfold gives the values that core gives, from the same copy.
+function sameValues(entries: readonly string[]): string {
+  const checks = entries.map(
+    entry =>
+      `assert.equal(require('billfold${entry}'), require('@billfold/server${entry}'));\n`,
+  );
+  return `const assert = require('node:assert/strict');\n${checks.join('')}`;
+}
+
+// A module that compiles only when billfold has the types that core has.
+function sameTypes(entries: readonly string[]): string {
+  return entries
+    .map((entry, index) => {
+      const at = String(index);
+      return (
+        `import * as pointer${at} from 'billfold${entry}';\n` +
+        `import * as core${at} from '@billfold/server${entry}';\n` +
+        `export const same${at}: typeof core${at} = pointer${at};\n`
+      );
+    })
+    .join('');
+}
+
+// Compares billfold with core where both are installed. The programs are made from the entry
+// points of core, so an entry point that billfold lacks fails too.
+function comparePointer(folder: string): void {
+  const entries = coreEntries();
+  writeFileSync(join(folder, 'same.cjs'), sameValues(entries));
+  const modules = ['same-types.mts', 'same-types.cts'];
+  for (const file of modules) {
+    writeFileSync(join(folder, file), sameTypes(entries));
+  }
+  const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+  const flags = [
+    '--noEmit',
+    '--strict',
+    '--module',
+    'node20',
+    '--skipLibCheck',
+  ];
+  for (const args of [['same.cjs'], [tsc, ...flags, ...modules]]) {
+    execFileSync(process.execPath, args, { cwd: folder, stdio: 'inherit' });
+  }
 }
 
 // Runs every program of every example, in the order of the files' names, in the folder where
@@ -170,6 +225,7 @@ function main(): number {
       return 1;
     }
     installAndLoad(folder, packed);
+    comparePointer(folder);
     if (!report(runExamples(folder))) {
       return 1;
     }
