@@ -10,6 +10,8 @@ type Line = {
   readonly side: string;
   readonly amount: number;
   readonly tracking: readonly string[];
+  readonly taxRateId?: string;
+  readonly taxAmount?: number;
 };
 const line = (side: string, amount: number): Line => ({
   accountId: 'account-1',
@@ -40,7 +42,30 @@ describe('JournalEntryCreate', () => {
       {
         code: 'custom',
         path: ['lines'],
-        message: 'The debits and the credits must come to the same amount.',
+        message:
+          'The debits and the credits must come to the same amount, with their tax.',
+      },
+    ]);
+  });
+
+  it('balances the lines with their tax', () => {
+    const taxed = { ...line('debit', 100), taxRateId: 'rate-1', taxAmount: 20 };
+    const even = entry(taxed, line('credit', 120));
+    expect(JournalEntryCreate.parse(even)).toEqual(even);
+    const uneven = entry(taxed, line('credit', 100));
+    expect(JournalEntryCreate.safeParse(uneven).success).toBe(false);
+  });
+
+  it('refuses a tax amount without a tax rate at its field', () => {
+    const input = entry(
+      { ...line('debit', 100), taxAmount: 20 },
+      line('credit', 120),
+    );
+    expect(JournalEntryCreate.safeParse(input).error?.issues).toEqual([
+      {
+        code: 'custom',
+        path: ['lines', 0, 'taxAmount'],
+        message: 'A tax amount needs the tax rate it was charged at.',
       },
     ]);
   });

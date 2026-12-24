@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'vitest';
 import { createError } from '../../src/model/errors';
+import type { JournalEntry } from '../../src/model/journals';
 import { err } from '../../src/model/result';
 import { fullBooks } from '../fake/connectors';
 import {
@@ -14,6 +15,11 @@ import {
 import type { Break } from '../fake/breaks';
 
 beforeAll(warmUp);
+
+const untaxed = (entry: JournalEntry): JournalEntry => ({
+  ...entry,
+  lines: entry.lines.map(({ taxAmount: _tax, ...line }) => line),
+});
 
 // Each break makes the books wrong in one way. The suite must find it.
 test.each<readonly [string, Break, string]>([
@@ -69,6 +75,19 @@ test.each<readonly [string, Break, string]>([
       }),
     }),
     'item.list.modifiedSince: A record that was changed at that time is missing.',
+  ],
+  [
+    'journal entries that leave out the tax of their lines',
+    ({ journalEntries }) => ({
+      journalEntries: records(journalEntries, {
+        all: async function* all(query) {
+          for await (const found of journalEntries.all(query)) {
+            yield map(found, untaxed);
+          }
+        },
+      }),
+    }),
+    'journal_entry.list: The debits and credits of an entry differ, with their tax.',
   ],
   [
     'a ledger that ignores the accounts',

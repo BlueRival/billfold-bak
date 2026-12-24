@@ -84,11 +84,33 @@ async function checkModified(
   }
 }
 
-async function checkList(subject: Subject): Promise<void> {
-  const { session, type, part, table } = subject;
+const Entry = z.object({
+  lines: z.array(
+    z.object({
+      side: z.string(),
+      amount: z.number(),
+      taxAmount: z.number().default(0),
+    }),
+  ),
+});
+
+/** Whether the debits of a journal entry, with their tax, are as much as its credits with theirs. */
+function isBalanced(entry: Fields): boolean {
+  const sum = Entry.parse(entry).lines.reduce(
+    (all, { side, amount, taxAmount }) =>
+      all + (side === 'debit' ? 1 : -1) * (amount + taxAmount),
+    0,
+  );
+  return sum === 0;
+}
+
+/** Checks which records a list has, and that they are sound. */
+function checkListed(
+  { session, type }: Subject,
+  found: readonly Fields[],
+): void {
   const { findings } = session;
   const path = `${type}.list`;
-  const found = await listAll(subject);
   const ids = new Set(found.map(idOf));
   if (session.known(type).some(record => !ids.has(idOf(record)))) {
     findings.add(path, 'A record that is in the books is missing.');
@@ -96,6 +118,20 @@ async function checkList(subject: Subject): Promise<void> {
   if (found.some(({ status }) => status === 'archived')) {
     findings.add(path, 'An archived record is listed without being asked for.');
   }
+  if (type === 'journal_entry' && !found.every(isBalanced)) {
+    findings.add(
+      path,
+      'The debits and credits of an entry differ, with their tax.',
+    );
+  }
+}
+
+async function checkList(subject: Subject): Promise<void> {
+  const { session, type, part, table } = subject;
+  const { findings } = session;
+  const path = `${type}.list`;
+  const found = await listAll(subject);
+  checkListed(subject, found);
   await checkPages(
     findings,
     `${path}.cursor`,
@@ -132,13 +168,22 @@ export async function checkReads(subject: Subject): Promise<void> {
   }
 }
 
-const summaryOf = (lines: readonly Fields[]): string =>
-  lines
-    .map(({ accountId, side, amount }) =>
-      JSON.stringify([accountId, side, amount]),
-    )
-    .toSorted((a, b) => a.localeCompare(b))
-    .join(' ');
+const postingOf = ({ accountId, side, amount }: Fields): string =>
+  JSON.stringify([accountId, side, amount]);
+
+/** Whether the ledger lines are those of the entry, with at most one more for each line with tax. */
+function isPosted(lines: readonly Fields[], own: readonly Fields[]): boolean {
+  const taxed = lines.filter(({ taxAmount }) => taxAmount !== undefined);
+  const left = own.map(postingOf);
+  for (const posting of lines.map(postingOf)) {
+    const at = left.indexOf(posting);
+    if (at < 0) {
+      return false;
+    }
+    left.splice(at, 1);
+  }
+  return left.length <= taxed.length;
+}
 
 const PostedEntry = z.object({ date: z.string(), lines: z.array(Fields) });
 
@@ -169,7 +214,7 @@ async function checkEntry(session: Session, entry: Fields): Promise<void> {
   const range = { from: date, to: date };
   const found = await readAll(findings, path, books.ledgerLines.all(range));
   const own = found.filter(({ sourceId }) => sourceId === idOf(entry));
-  if (summaryOf(own.map(toFields)) !== summaryOf(lines)) {
+  if (!isPosted(lines, own.map(toFields))) {
     findings.add(path, 'A journal entry is not in it as it was posted.');
   }
   await checkAccount(session, range, textIn({ ...lines[0] }, 'accountId'));

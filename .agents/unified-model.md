@@ -309,10 +309,11 @@ export const JournalLine = z.object({
   id: RemoteId.optional(),
   accountId: RemoteId,
   side: Side,
-  amount: MinorAmount.positive(),
+  amount: MinorAmount.positive(),        // without the tax
   description: z.string().optional(),
   contactId: RemoteId.optional(),
   taxRateId: RemoteId.optional(),
+  taxAmount: MinorAmount.positive().optional(), // on top of amount, on the same side; absent when there is none
   tracking: z.array(TrackingRef).readonly(),
 }).readonly();
 
@@ -326,8 +327,9 @@ export const JournalEntry = z.object({
   memo: z.string().optional(),
   lines: z.array(JournalLine).readonly(),
 }).readonly();
-// JournalEntryCreate: no RecordMeta or status; post: boolean; at least two lines; a refine checks that debits equal
-// credits.
+// JournalEntryCreate: no RecordMeta or status; post: boolean; at least two lines; a refine checks that debits with
+// their tax equal credits with theirs, and that a line with a tax amount names its tax rate. A write that gives a tax
+// rate and no tax amount leaves the tax to the accounting system.
 
 // Read only. One posting to one account, from any source transaction. Used for computed reports and the general
 // ledger. A connector synthesizes a stable id when the vendor has none (source id plus line index).

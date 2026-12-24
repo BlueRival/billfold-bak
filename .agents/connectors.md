@@ -72,7 +72,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   tax code still comes back as NON, and is read without a tax rate; `GlobalTaxCalculation` on the document tells that it
   is not a US one. An item without a code has none; `SalesTaxIncluded`, which no US item has, tells the same. A UK
   reverse charge code holds the rates 20 and -20 for purchases and is read as 0 percent. A journal line with tax has the
-  amount without tax in `Amount` and the tax in `TaxAmount` (#226).
+  amount without tax in `Amount` and the tax in `TaxAmount` (#226), also
+  when the entry was sent as tax inclusive.
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native trial balance, profit and loss and balance sheet, on the accrual and cash basis, and native aged
   receivables and payables for any day (AgedReceivables and AgedPayables with `report_date` and
@@ -457,6 +458,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
     unknown `AccountID` is accepted and the line kept with no account, so the accounts, tax rates and tracking a
     write names are read first, as for documents (#117). Unbalanced lines are refused (400 ValidationException).
     `Narration` holds 3990 characters, a line `Description` 3999.
+  - Tax on a line (demo company, 2026-12-23, #226): the lines with their tax must come to 0, for a draft too. A
+    `TaxAmount` that is sent is kept, also when it is not what the rate gives; without one Xero works it out. It has
+    the sign of its line. Read with `LineAmountTypes` Inclusive, `LineAmount` holds the tax, and the connector takes it
+    out, since a unified amount is without tax.
   - A draft and a posted journal can both be changed; the lines sent replace those there, and an element left out
     keeps its value. Status `VOIDED` works on a posted journal and `DELETED` on a draft; either the other way round
     answers 400 "The status ... cannot be applied to the document", which is passed on as `rejected`. A voided
