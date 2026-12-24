@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.16 - 2026-12-24
+
+- QuickBooks: outside the US, every tax rate that a record names can be read, and the UK reverse charge rates are listed.
+
 ## 0.0.15 - 2026-12-24
 
 - Internal: a slow machine no longer fails a test.
