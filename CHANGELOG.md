@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.21 - 2026-12-24
+
+- Internal: the badge row shows only results from a test, a scanner or an outside service.
+
 ## 0.0.20 - 2026-12-24
 
 - Internal: the metrics no longer depend on bestpractices.dev.
