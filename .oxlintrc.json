@@ -108,8 +108,8 @@
         "typescript/prefer-promise-reject-errors": "error",
         "typescript/prefer-readonly": "error",
         // A parameter type that this code writes out lets nothing of the value be changed.
-        // A method counts as fixed. The Error of the language and the syntax node of the
-        // linter are types of others, and not ours to change. A zod brand exists only in the
+        // A method counts as fixed. The Error of the language, the syntax node of the
+        // linter and the token of marked are types of others, and not ours to change. A zod brand exists only in the
         // type, so there is nothing of it to change, and nothing changes a zod schema.
         "typescript/prefer-readonly-parameter-types": [
           "error",
@@ -121,7 +121,19 @@
                 "name": ["$brand", "ZodType"],
                 "package": "zod"
               },
-              { "from": "package", "name": ["Ranged"], "package": "oxlint" }
+              { "from": "package", "name": ["Ranged"], "package": "oxlint" },
+              {
+                "from": "package",
+                "name": [
+                  "Code",
+                  "Generic",
+                  "Heading",
+                  "Image",
+                  "Link",
+                  "Token"
+                ],
+                "package": "marked"
+              }
             ],
             "ignoreInferredTypes": true,
             "treatMethodsAsReadonly": true

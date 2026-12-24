@@ -33,6 +33,7 @@ Development (root `devDependencies`):
 | `oxlint`, `oxlint-tsgolint` | Lint, including the rules that read types. |
 | `prettier` | Formatting. |
 | `husky` | Runs format, lint and type check before a commit. |
+| `marked`, `yaml` | Read the Markdown and YAML of `site/` in the test that checks it. |
 | `@types/node` | Node types. |
 
 Nothing is added to these lists without the project owner's approval by name. No mock HTTP library: tests use the
@@ -91,6 +92,8 @@ ES2023, and every strict option in `AGENTS.md` is on. `fetch` and the other web 
   `billfold/connector`, and never each other. The rule for this is added with the first connector.
 - `lint/suppressions.mts` fails on a comment that switches a lint rule or the type check off.
 - `lint/ascii.mts` fails on a character outside ASCII in any text file of the repo.
+- `lint/site.mts` checks `site/` against the website's specification of that folder (`docs/oss-project-page.md` in
+  BlueRival/website). `test/lint/site.test.mts` runs it, so a folder the website would refuse fails `npm test`.
 
 ## 6. Tests
 
