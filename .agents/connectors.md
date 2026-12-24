@@ -82,6 +82,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   The retained earnings account is the one with sub type `RetainedEarnings`; a company with none, or with more than
   one, gives `response_invalid`. A statement group the handler does not know that holds an account also gives
   `response_invalid`, so an amount is never dropped or placed with the wrong sign.
+  The groups of the balance sheet depend on the country: those of the US, Canada and the UK are known (sandbox,
+  2026-12-23, billfold#222). A company elsewhere may have others, and then its balance sheet gives `response_invalid`.
 - Limits: 500 requests per minute per realm and 10 per second per realm. No concurrency limit is declared (see the
   sandbox calls below).
 - First adapter: `v3-75` (`minorversion=75`, sent on every request). A later minor version is a new adapter when it
