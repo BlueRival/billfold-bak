@@ -1,11 +1,10 @@
 {
   "lineCoverage": 100,
   "branchCoverage": 100,
-  "testCount": 1487,
+  "testCount": 1567,
   "testSeconds": 0.1,
   "lintWarnings": 0,
   "packageBytes": 5161,
   "openVulnerabilities": 0,
-  "scorecard": 7.7,
-  "bestPracticesLevel": "none"
+  "scorecard": 8.7
 }

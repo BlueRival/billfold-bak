@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.20 - 2026-12-24
+
+- Internal: the metrics no longer depend on bestpractices.dev.
+
 ## 0.0.19 - 2026-12-24
 
 - Journal lines have `taxAmount`, and journal entries with tax balance.
