@@ -1,6 +1,8 @@
 // The records that the client suite writes. Each one fills every field that can be written.
 // What the connection at hand cannot write is taken out later.
 
+import { z } from 'zod';
+import type { JsonValue } from '../../contract/http';
 import { AccountType } from '../../model/accounts';
 import { ItemType } from '../../model/items';
 import { toMinorUnits } from '../../model/money';
@@ -219,20 +221,32 @@ interface Asked {
   readonly type: DocumentType;
 }
 
+const Side = z.object({ accountId: z.string() });
+
+/** Whether the side of an item, its sale or its purchase, names an account. */
+const hasAccount = (side: JsonValue | undefined): boolean =>
+  Side.safeParse(side).success;
+
+const isCounted = (item: Fields): boolean =>
+  item['quantityOnHand'] !== undefined;
+
 /**
  * What each line is for: the first names an account and the second an item. A connection that
  * cannot write a line's account takes an item on every line. An item that is not counted comes
- * first, because a counted one brings rules of stock that a sample does not know.
+ * first, because a counted one brings rules of stock that a sample does not know. Of those, one
+ * that names its account comes first, because a system may refuse a line that names none.
  */
 function targetsOf({ kit, type }: Asked) {
   const { deal } = DOCUMENTS[type];
   const side = deal === 'sales' ? 'sales' : 'purchase';
   const isSold = (one: Fields) => one[side] !== undefined;
-  const item =
-    kit.find(
-      'item',
-      one => isSold(one) && one['quantityOnHand'] === undefined,
-    ) ?? kit.find('item', isSold);
+  const item = [
+    (one: Fields) => hasAccount(one[side]) && !isCounted(one),
+    (one: Fields) => isSold(one) && !isCounted(one),
+    isSold,
+  ]
+    .map(fits => kit.find('item', fits))
+    .find(one => one !== undefined);
   const itemId = item?.['id'];
   const account = { type, field: 'lines.accountId' };
   const isWritten = kit.allowed(account, ['1']).length > 0;

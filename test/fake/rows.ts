@@ -64,6 +64,14 @@ export const itemsOf = (fields: Row): readonly string[] =>
     itemId === undefined ? [] : [itemId],
   );
 
+const Sold = z.object({
+  sales: z.object({ accountId: z.undefined().optional() }),
+});
+
+/** Whether an item is sold and names no account for it. */
+export const isUnaccounted = (item: Row): boolean =>
+  Sold.safeParse(item).success;
+
 /** What a document comes to, or a payment. */
 function totalsOf({ type, fields }: Kept) {
   const { amount, lines, taxMode } = Sums.parse(fields);
