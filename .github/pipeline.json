@@ -1,0 +1,41 @@
+{
+  "version": "package.json",
+  "setup": "npm ci --ignore-scripts",
+  "check": [
+    "npx --no-install prettier --check .",
+    "npm run lint",
+    "npm run typecheck",
+    "npm run metrics"
+  ],
+  "test": {
+    "run": "npm test && npm run typecheck:package && npm run test:pack",
+    "on": [
+      {
+        "node": "26"
+      },
+      {
+        "node": "24"
+      },
+      {
+        "node": "24.3.0"
+      },
+      {
+        "node": "22"
+      },
+      {
+        "node": "22.18.0"
+      }
+    ]
+  },
+  "coverage": "coverage/lcov.info",
+  "build": {
+    "run": "npm pack",
+    "files": "billfold-server-*.tgz"
+  },
+  "publish": ["npm", "github-release"],
+  "codeql": ["javascript-typescript"],
+  "outside": ["socket"],
+  "testTimeMinutes": 6,
+  "releaseTimeMinutes": 6,
+  "tell": ["website"]
+}
