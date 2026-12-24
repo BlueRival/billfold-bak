@@ -23,6 +23,9 @@ export default defineConfig({
     // Live tests call vendor sandboxes. They run only in `npm run test:live`.
     exclude: [...configDefaults.exclude, 'test/live/**'],
     environment: 'node',
+    // How long a test takes depends on how busy the machine is. The clock only ends a test that
+    // hangs; it never judges speed.
+    testTimeout: 60_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],

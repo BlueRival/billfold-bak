@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.15 - 2026-12-24
+
+- Internal: a slow machine no longer fails a test.
+
 ## 0.0.14 - 2026-12-24
 
 - QuickBooks: the balance sheet works for UK companies.
