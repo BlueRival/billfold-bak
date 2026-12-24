@@ -2,7 +2,6 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  bestPracticesLevel,
   compare,
   failing,
   scorecardScore,
@@ -18,7 +17,6 @@ const BARS: Metrics = {
   packageBytes: 10_000,
   openVulnerabilities: 0,
   scorecard: 7.7,
-  bestPracticesLevel: 'in_progress',
 };
 
 describe('compare', () => {
@@ -42,34 +40,16 @@ describe('compare', () => {
     });
   });
 
-  it.each(['none', 'in_progress'] as const)(
-    'finds that the Best Practices level is worse at %s than at passing',
-    level => {
-      const bars = { ...BARS, bestPracticesLevel: 'passing' } as const;
-      expect(compare(bars, { ...bars, bestPracticesLevel: level })).toEqual({
-        worse: ['bestPracticesLevel'],
-        better: [],
-      });
-    },
-  );
-
-  it('finds a higher Best Practices level and Scorecard score better', () => {
+  it('finds what is better, so that its bar can move', () => {
     const measured = {
       ...BARS,
+      testCount: 60,
+      packageBytes: 9000,
       scorecard: 8.1,
-      bestPracticesLevel: 'silver',
-    } as const;
+    };
     expect(compare(BARS, measured)).toEqual({
       worse: [],
-      better: ['scorecard', 'bestPracticesLevel'],
-    });
-  });
-
-  it('finds what is better, so that its bar can move', () => {
-    const measured = { ...BARS, testCount: 60, packageBytes: 9000 };
-    expect(compare(BARS, measured)).toEqual({
-      worse: [],
-      better: ['testCount', 'packageBytes'],
+      better: ['testCount', 'packageBytes', 'scorecard'],
     });
   });
 });
@@ -115,27 +95,6 @@ describe('scorecardScore', () => {
     'refuses an answer that is not a Scorecard result: %j',
     answer => {
       expect(() => scorecardScore(JSON.stringify(answer))).toThrow();
-    },
-  );
-});
-
-describe('bestPracticesLevel', () => {
-  it('gives none when the project is not registered', () => {
-    expect(bestPracticesLevel('[]')).toBe('none');
-  });
-
-  it.each(['in_progress', 'passing', 'silver', 'gold'] as const)(
-    'reads the level %s',
-    level => {
-      const answer = [{ id: 1, badge_level: level }];
-      expect(bestPracticesLevel(JSON.stringify(answer))).toBe(level);
-    },
-  );
-
-  it.each([{}, [{ badge_level: 'platinum' }], [{}, {}]])(
-    'refuses an answer it cannot read: %j',
-    answer => {
-      expect(() => bestPracticesLevel(JSON.stringify(answer))).toThrow();
     },
   );
 });
