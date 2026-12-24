@@ -166,10 +166,10 @@ Security workflow (`.github/workflows/security.yml`), on pull request, on push t
 - `npm audit` of the lock file, failing at moderate severity or above.
 - CodeQL with the security-and-quality queries, for TypeScript and JavaScript and for the workflows.
 - Dependency review on pull requests, failing at moderate severity or above.
-- Coverage to Codecov (signed in with the workflow's OIDC token) and the SonarQube Cloud quality gate, from one test
-  run. Each runs once the repository is registered with the service and the repository variables are set:
-  `CODECOV_ENABLED` for Codecov; `SONAR_ORGANIZATION`, `SONAR_PROJECT_KEY` and the secret `SONAR_TOKEN` for SonarQube
-  Cloud. `SONAR_TOKEN` is the only secret any workflow reads.
+- Coverage to Codecov (signed in with the workflow's OIDC token), once the repository variable `CODECOV_ENABLED` is set.
+
+SonarQube Cloud analyzes every push to main and every pull request by itself, without a workflow. It reads
+`.sonarcloud.properties`.
 
 The Scorecard workflow (`.github/workflows/scorecard.yml`) scores the repository on push to main, weekly, and when
 branch protection changes, publishes the score, and uploads the results to code scanning.
