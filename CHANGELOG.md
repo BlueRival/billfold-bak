@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.13 - 2026-12-24
+
+- QuickBooks: ledger lines of UK and Canadian companies have the right source type.
+
 ## 0.0.12 - 2026-12-24
 
 - QuickBooks: ledger lines and the general ledger show the right home currency amounts for transactions in a foreign currency, and include exchange gains and losses.

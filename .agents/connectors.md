@@ -106,7 +106,9 @@ Default limits below are starting values in each adapter. The `limits` argument 
   order asked for. So both are always asked for and read where present. The report has no
   posting id, so a line's id is built from transaction type, transaction id, account, side and amount, with a count
   for equal postings. The source type is read from the display text of the transaction type; any other text is
-  `other`.
+  `other`. The text depends on the country (sandbox, 2026-12-23, billfold#223): the UK has "Credit Note", "Supplier
+  Credit", "Cheque" and "Bill Payment (Cheque)"; Canada has "Supplier Credit", "Cheque Expense" and "Bill Payment
+  (Cheque)". Other countries and languages were not seen; a name not known gives `other`, with right amounts.
 - Ledger amounts in several currencies (sandbox companies in the UK, Canada and the US, 2026-12-23, billfold#221): in
   a company with several currencies the columns `debt_amt` and `credit_amt` hold the amount in the currency of the
   transaction (`amount`), `currency` names it, and `debt_home_amt` and `credit_home_amt` hold the home amount
