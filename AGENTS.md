@@ -32,6 +32,7 @@ connector for that. Work follows `.agents/roadmap.md` milestone by milestone, in
 | `.agents/architecture.md` | Before any work on core (`src/`), and before deciding where any piece of logic lives. |
 | `.agents/unified-model.md` | Before writing or changing a unified schema, a type, a mapping to or from a vendor, or a report. |
 | `.agents/connector-contract.md` | Before writing or changing a connector, the connector interface, or the testkit. |
+| `.agents/auth.md` | Before any work on the optional auth, transport or storage packages, or on `refreshSignIn` and `signInEndsAt` in core. |
 | `.agents/connectors.md` | Before working on one specific connector: the decisions already made for that vendor. |
 | `.agents/vendors/<vendor>.md` | Before writing code against a vendor's API: research notes with a source URL per fact. |
 | `.agents/build-and-test.md` | Before changing packaging, build, lint, test setup, CI, dependencies, or the metrics. |

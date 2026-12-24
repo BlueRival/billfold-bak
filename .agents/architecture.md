@@ -24,6 +24,9 @@ The only runtime dependency of core is `zod`. A connector has `zod` as a depende
 dependency, so a host has one copy of core. Core never imports a connector or the testkit. Connectors import core only
 through its two entry points, and never import each other. Lint enforces both.
 
+The routes of a sign-in, a store for the sign-ins and their refreshing are optional packages beside core, designed in
+`auth.md`. Core never imports them.
+
 `test/consumer/` holds small files that import the built package by its name, with `import` and with `require`. They
 test the packaging.
 
