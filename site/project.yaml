@@ -2,6 +2,7 @@ schema: 2
 name: billfold
 type: npm-package
 released: false
+package: '@billfold/core'
 categories: [accounting, apis]
 mascot: emperor-penguin
 tag_line: billfold is a TypeScript library that unifies access to accounting system providers, such as QuickBooks Online and Xero.
