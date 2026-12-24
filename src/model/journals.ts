@@ -11,10 +11,16 @@ import { RecordMeta, Side, TrackingRef } from './shared';
 const LineFields = {
   accountId: RemoteId,
   side: Side,
+  /** Without the tax. */
   amount: MinorAmount.positive(),
   description: z.string().exactOptional(),
   contactId: RemoteId.exactOptional(),
   taxRateId: RemoteId.exactOptional(),
+  /**
+   * The tax on top of `amount`, on the same side. Absent when there is none. A write that gives a tax
+   * rate and no tax amount leaves the tax to the accounting system.
+   */
+  taxAmount: MinorAmount.positive().exactOptional(),
   tracking: z.array(TrackingRef).readonly(),
 };
 
@@ -23,7 +29,16 @@ export const JournalLine = z
   .readonly();
 export type JournalLine = z.infer<typeof JournalLine>;
 
-export const JournalLineWrite = z.strictObject(LineFields).readonly();
+export const JournalLineWrite = z
+  .strictObject(LineFields)
+  .readonly()
+  .refine(
+    line => line.taxAmount === undefined || line.taxRateId !== undefined,
+    {
+      path: ['taxAmount'],
+      error: 'A tax amount needs the tax rate it was charged at.',
+    },
+  );
 export type JournalLineWrite = z.infer<typeof JournalLineWrite>;
 
 const EntryFields = {
@@ -48,7 +63,7 @@ export type JournalEntry = z.infer<typeof JournalEntry>;
 function total(lines: readonly JournalLineWrite[], side: Side): number {
   return lines
     .filter(line => line.side === side)
-    .reduce((sum, line) => sum + line.amount, 0);
+    .reduce((sum, line) => sum + line.amount + (line.taxAmount ?? 0), 0);
 }
 
 // A sum that is too large to be exact counts as different.
@@ -60,7 +75,8 @@ function isBalanced(lines: readonly JournalLineWrite[]): boolean {
 const EntryWrite = z.strictObject({
   ...EntryFields,
   lines: z.array(JournalLineWrite).min(2).readonly().refine(isBalanced, {
-    error: 'The debits and the credits must come to the same amount.',
+    error:
+      'The debits and the credits must come to the same amount, with their tax.',
   }),
   /** True puts the entry in the books. False keeps it as a draft. */
   post: z.boolean(),

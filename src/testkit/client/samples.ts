@@ -341,28 +341,48 @@ const payments = (type: keyof typeof PAYMENTS): readonly Make[] => [
   },
 ];
 
+/**
+ * The tax of an entry: on the debit, with a credit that pays it too. Without a tax to write, both
+ * sides name a tax rate, and the amounts are the same.
+ */
+function entryTaxOf(kit: Kit, amount: number) {
+  const { taxRateId, percent } = booksFor(kit, 'purchases');
+  const field = { type: 'journal_entry', field: 'lines.taxAmount' } as const;
+  const isWritten = kit.allowed(field, ['1']).length > 0;
+  const taxAmount = isWritten ? taxOf(amount, percent, 'exclusive') : 0;
+  return taxAmount === 0
+    ? {
+        debit: { taxRateId },
+        credit: { taxRateId: booksFor(kit, 'sales').taxRateId },
+      }
+    : {
+        debit: { taxRateId, taxAmount },
+        credit: { amount: amount + taxAmount },
+      };
+}
+
 const entries: readonly Make[] = [true, false].map(post => kit => {
   const label = kit.label();
   const amount = amountOf(kit, 12 + (countOf(label) % 2));
-  const lineOf = (side: string, deal: Deal) => {
-    const { accountId, taxRateId } = booksFor(kit, deal);
-    return {
-      accountId,
-      side,
-      amount,
-      description: `${side} of ${label}`,
-      contactId: kit.find('contact')?.['id'],
-      taxRateId,
-      tracking: trackingOf(kit),
-    };
-  };
+  const lineOf = (side: string, deal: Deal) => ({
+    accountId: booksFor(kit, deal).accountId,
+    side,
+    amount,
+    description: `${side} of ${label}`,
+    contactId: kit.find('contact')?.['id'],
+    tracking: trackingOf(kit),
+  });
+  const { debit, credit } = entryTaxOf(kit, amount);
   return {
     number: label,
     date: dayOf(JANUARY, label),
     currency: kit.home,
     exchangeRate: '1',
     memo: `Memo ${label}`,
-    lines: [lineOf('debit', 'purchases'), lineOf('credit', 'sales')],
+    lines: [
+      { ...lineOf('debit', 'purchases'), ...debit },
+      { ...lineOf('credit', 'sales'), ...credit },
+    ],
     post,
   };
 });

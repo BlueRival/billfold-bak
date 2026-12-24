@@ -133,6 +133,19 @@ export function show(one: Kept, all: readonly Kept[]): Row {
   };
 }
 
+/** What a line posts: its amount to its account, and its tax to the account for tax. */
+function postingsOf(line: Row): readonly Row[] {
+  const { taxAmount } = line;
+  const own = omit(omit(line, 'taxRateId'), 'taxAmount');
+  const tax = {
+    ...own,
+    id: `${z.string().parse(line['id'])}-tax`,
+    accountId: 'tax-owed',
+    amount: taxAmount ?? 0,
+  };
+  return taxAmount === undefined ? [own] : [own, tax];
+}
+
 /** The lines of the ledger that the journal entries in the books make. */
 export function ledgerOf(all: readonly Kept[]): readonly Row[] {
   return all
@@ -140,9 +153,9 @@ export function ledgerOf(all: readonly Kept[]): readonly Row[] {
     .flatMap(entry => {
       const { date = '', currency = '' } = entry.fields;
       const lines = Lines.parse(withLineIds(entry)['lines']);
-      return lines.map(line => ({
-        ...omit(line, 'taxRateId'),
-        homeAmount: line['amount'] ?? 0,
+      return lines.flatMap(postingsOf).map(posting => ({
+        ...posting,
+        homeAmount: posting['amount'] ?? 0,
         sourceType: 'journal_entry',
         sourceId: entry.id,
         date,
