@@ -55,6 +55,11 @@ const refuse = (path: string, message: string): Result<never> =>
 const refuseCurrency = (): Result<never> =>
   refuse('currency', 'This is not a currency that has amounts.');
 
+// One pass over the digits. The pattern /0+$/ starts again at every zero, so it takes many
+// seconds for a very long text.
+const withoutLastZeros = (digits: string): string =>
+  digits.slice(0, Array.from(digits).findLastIndex(one => one !== '0') + 1);
+
 /**
  * Turns a decimal number, such as `12.34`, into minor units. Nothing is rounded: an amount with
  * more digits than the currency has is refused. Zeros at the end of the fraction do not count
@@ -73,7 +78,7 @@ export function toMinorUnits(
     return refuse('value', 'This is not a decimal number, such as 12.34.');
   }
   const [whole = '', decimals = ''] = text.data.split('.');
-  const fraction = decimals.replace(/0+$/, '');
+  const fraction = withoutLastZeros(decimals);
   if (fraction.length > digits) {
     return refuse('value', 'This has more digits than the currency has.');
   }

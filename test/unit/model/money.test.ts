@@ -40,6 +40,19 @@ describe('toMinorUnits', () => {
     });
   });
 
+  // Looking for the last zeros again from each zero takes longer than a test may.
+  it('reads a very long fraction in one pass', () => {
+    const zeros = '0'.repeat(200_000);
+
+    expect(toMinorUnits(`1.5${zeros}`, currency('USD'))).toEqual({
+      ok: true,
+      value: 150,
+    });
+    expect(toMinorUnits(`1.5${zeros}1`, currency('USD'))).toMatchObject({
+      ok: false,
+    });
+  });
+
   it('gives zero, not minus zero', () => {
     const zero = toMinorUnits('-0.00', currency('USD'));
     expect(zero).toStrictEqual({ ok: true, value: 0 });
