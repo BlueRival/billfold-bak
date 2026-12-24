@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.4 - 2026-12-24
+
+- Internal: Dependabot updates the packages of the release scripts too.
+
 ## 0.0.3 - 2026-12-24
 
 - `toMinorUnits` no longer takes seconds for text with a very long fraction.
