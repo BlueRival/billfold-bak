@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.23 - 2026-12-24
+
+- QuickBooks: tax codes with a tax charged on another tax are listed, with their exact rate.
+
 ## 0.0.22 - 2026-12-24
 
 - Internal: SonarQube Cloud analyzes the code.
