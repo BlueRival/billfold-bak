@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.5 - 2026-12-24
+
+- Internal: a test checks the website folder before a release.
+
 ## 0.0.4 - 2026-12-24
 
 - Internal: Dependabot updates the packages of the release scripts too.
