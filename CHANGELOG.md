@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.12 - 2026-12-24
+
+- QuickBooks: ledger lines and the general ledger show the right home currency amounts for transactions in a foreign currency, and include exchange gains and losses.
+
 ## 0.0.11 - 2026-12-24
 
 - Xero: the profit and loss and the trial balance work for organisations outside the US that have currency gains.

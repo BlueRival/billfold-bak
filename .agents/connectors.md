@@ -99,16 +99,20 @@ Default limits below are starting values in each adapter. The `limits` argument 
 - Ledger lines: from the General Ledger report, accrual basis. Reports have no paging and an answer holds at most
   400,000 cells (Developer FAQ), so a page asks for the whole range left and halves the window while the answer is
   cut: it carries the notice of a cut, or holds 200,000 cells or more, since the FAQ does not say how cells are
-  counted. A day still cut gives `response_invalid`. The cursor holds the next day and twice the window that fit. A line is in the home currency
-  (`amount` equals `homeAmount`). Tracking comes from the columns `klass_name` and `dept_name`, which the page names
+  counted. A day still cut gives `response_invalid`. The cursor holds the next day and twice the window that fit. Tracking comes from the columns `klass_name` and `dept_name`, which the page names
   for class and location tracking. Sandbox, 2026-12-21: each cell holds the name and the `Id` of the Class or
   Department, and an empty name and id on a posting without one; the report answers a tracking column only while
   the company tracks it, leaving it out with no error otherwise; and it puts the columns in its own order, not the
   order asked for. So both are always asked for and read where present. The report has no
   posting id, so a line's id is built from transaction type, transaction id, account, side and amount, with a count
   for equal postings. The source type is read from the display text of the transaction type; any other text is
-  `other`. Unsettled: foreign currency amounts in a multicurrency company; whether the transaction type text is
-  translated. These need a multicurrency company and one outside the US.
+  `other`.
+- Ledger amounts in several currencies (sandbox companies in the UK, Canada and the US, 2026-12-23, billfold#221): in
+  a company with several currencies the columns `debt_amt` and `credit_amt` hold the amount in the currency of the
+  transaction (`amount`), `currency` names it, and `debt_home_amt` and `credit_home_amt` hold the home amount
+  (`homeAmount`), which adds up to zero over all lines. A company with one currency leaves those three out, with no
+  error, and `debt_amt` and `credit_amt` are its home amounts. A line that exists in the home currency only, such as an
+  exchange gain, is in the home currency, whatever currency its row names.
 - Account writes (sandbox calls, 2026-12-20): every write sends a new `requestid`, so a retry returns the first answer
   and never writes twice; writes are `retrySafe`. Create sends Name and AccountType; `current_asset` is sent with the
   sub type `OtherCurrentAssets` and `inventory` with `Inventory`, so the account reads back as the type written.
