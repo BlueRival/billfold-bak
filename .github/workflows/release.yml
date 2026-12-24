@@ -214,11 +214,12 @@ jobs:
           cp "$BUNDLE" "$PACKAGE.sigstore.json"
           jq -ec 'select(.dsseEnvelope.payloadType == "application/vnd.in-toto+json") | .dsseEnvelope' \
             "$BUNDLE" > "$PACKAGE.intoto.jsonl"
+      # npm says why it refused trusted publishing only at the log level verbose.
       - name: Publish that package
         env:
           NPM_TAG: ${{ needs.npm-tag.outputs.tag }}
           PACKAGE: ${{ steps.pack.outputs.file }}
-        run: npm publish --access public --tag "$NPM_TAG" "$PACKAGE"
+        run: npm publish --loglevel verbose --access public --tag "$NPM_TAG" "$PACKAGE"
       # npm takes minutes before it shows a new version. The next release checks that this
       # one is on npm, so this release ends only once npm shows it: up to 15 minutes, then it
       # fails.
