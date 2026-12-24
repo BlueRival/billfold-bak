@@ -6,7 +6,7 @@
 //   node tags.mts [commit]   the commit defaults to HEAD
 
 import { git, gitSucceeds } from './git.mts';
-import { CORE, connector, tagOf, type Package } from './packages.mts';
+import { CORE, POINTER, connector, tagOf, type Package } from './packages.mts';
 import { parseManifest } from './release-rules.mts';
 
 function manifestPath(pkg: Package): string {
@@ -28,8 +28,8 @@ function versionAt(
   return parseManifest(git(repo, ['show', object])).version;
 }
 
-// Core, then each connector the commit holds, by id. A folder under connectors without a
-// package.json is no package.
+// Core, billfold, then each connector the commit holds, by id. A folder under connectors
+// without a package.json is no package.
 function packagesAt(repo: string, commit: string): readonly Package[] {
   const listed = git(repo, [
     'ls-tree',
@@ -40,15 +40,15 @@ function packagesAt(repo: string, commit: string): readonly Package[] {
     .filter(id => id !== '')
     .map(id => connector(id))
     .filter(pkg => versionAt(repo, commit, pkg) !== undefined);
-  return [CORE, ...connectors];
+  return [CORE, POINTER, ...connectors];
 }
 
-// What ls-tree needs to list connectors: a commit without that folder holds core alone.
+// What ls-tree needs to list connectors: a commit without that folder holds no connector.
 function holdsConnectors(repo: string, commit: string): boolean {
   return gitSucceeds(repo, ['cat-file', '-e', `${commit}:connectors`]);
 }
 
-/** The tags of the releases a commit makes, core first, then connectors by id. */
+/** The tags of the releases a commit makes, core first, then billfold, then connectors by id. */
 export function releaseTags(repo: string, commit: string): readonly string[] {
   const parent = `${commit}^1`;
   if (!gitSucceeds(repo, ['rev-parse', '--verify', '-q', parent])) {
@@ -56,7 +56,7 @@ export function releaseTags(repo: string, commit: string): readonly string[] {
   }
   const packages = holdsConnectors(repo, commit)
     ? packagesAt(repo, commit)
-    : [CORE];
+    : [CORE, POINTER];
   return packages.flatMap(pkg => {
     const version = versionAt(repo, commit, pkg);
     const before = versionAt(repo, parent, pkg);

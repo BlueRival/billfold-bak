@@ -1,0 +1,65 @@
+{
+  "name": "billfold",
+  "version": "0.0.2",
+  "description": "Points to @billfold/core, one TypeScript interface for many online accounting systems.",
+  "keywords": [
+    "accounting",
+    "billfold"
+  ],
+  "license": "MIT",
+  "author": "BlueRival Software",
+  "homepage": "https://bluerival.com/oss/billfold",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BlueRival/billfold.git",
+    "directory": "pointer"
+  },
+  "bugs": {
+    "url": "https://github.com/BlueRival/billfold/issues"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./lib/index.d.mts",
+        "default": "./lib/index.mjs"
+      },
+      "require": {
+        "types": "./lib/index.d.ts",
+        "default": "./lib/index.js"
+      }
+    },
+    "./connector": {
+      "import": {
+        "types": "./lib/connector.d.mts",
+        "default": "./lib/connector.mjs"
+      },
+      "require": {
+        "types": "./lib/connector.d.ts",
+        "default": "./lib/connector.js"
+      }
+    },
+    "./testkit": {
+      "import": {
+        "types": "./lib/testkit.d.mts",
+        "default": "./lib/testkit.mjs"
+      },
+      "require": {
+        "types": "./lib/testkit.d.ts",
+        "default": "./lib/testkit.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@billfold/core": "0.0.x"
+  }
+}

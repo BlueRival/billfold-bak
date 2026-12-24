@@ -72,6 +72,18 @@ describe('releaseTags', () => {
     assert.deepEqual(releaseTags(repo, 'HEAD'), ['xero-v0.1.0']);
   });
 
+  it('names billfold, which only points to core, before the connectors', () => {
+    write(repo, 'pointer/package.json', '{ "version": "0.0.2" }\n');
+    addConnector(repo, 'xero', '0.1.0');
+    commitAll(repo, 'Add billfold and xero');
+    merge(repo);
+
+    assert.deepEqual(releaseTags(repo, 'HEAD'), [
+      'billfold-v0.0.2',
+      'xero-v0.1.0',
+    ]);
+  });
+
   it('names nothing for a merge that raises no version', () => {
     write(repo, 'README.md', 'a\n');
     commitAll(repo, 'Readme');

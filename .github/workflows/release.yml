@@ -1,7 +1,8 @@
 name: Release
 
 # A release tag publishes that version of one package to npm and creates the GitHub release.
-# Core is tagged v<version>; a connector <id>-v<version>, from connectors/<id>
+# Core is tagged v<version>; the package billfold, in pointer/, billfold-v<version>; a
+# connector <id>-v<version>, from connectors/<id>
 # (bin/release/packages.mts). npm trusts this workflow file by name (trusted publishing), so
 # no npm token is stored anywhere.
 #

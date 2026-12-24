@@ -4,7 +4,7 @@ import {
   lockWithVersion,
   manifestWithVersion,
 } from '../../../bin/release/package-files.mts';
-import { CORE, connector } from '../../../bin/release/packages.mts';
+import { CORE, POINTER, connector } from '../../../bin/release/packages.mts';
 
 function json(value: Readonly<object>): string {
   return `${JSON.stringify(value, null, 2)}\n`;
@@ -66,5 +66,9 @@ describe('lockWithVersion', () => {
       () => lockWithVersion(LOCK, connector('xero'), '0.1.0'),
       /package-lock\.json has no entry for connectors\/xero\. Run npm install/u,
     );
+  });
+
+  it('leaves the lock as it is for billfold, which the lock does not hold', () => {
+    assert.equal(lockWithVersion(LOCK, POINTER, '0.0.3'), LOCK);
   });
 });

@@ -56,7 +56,7 @@ export const RecordStatus = z.enum(['active', 'archived']);
   (`String(n)`). More fraction digits than the currency allows is an error; Billfold never rounds money silently. An
   unknown currency is an error.
 - `fromMinorUnits(amount: MinorAmount, currency: CurrencyCode): Result<Decimal>`.
-- `billfold` exports both, for hosts that show amounts or take them from a person. Their error is
+- `@billfold/core` exports both, for hosts that show amounts or take them from a person. Their error is
   `validation_failed`, and `issues` names the argument that is wrong. Where the value came from an accounting system,
   the code that reads the response turns the error into `response_invalid`.
 - If a real vendor fixture ever shows a total with more digits than its currency allows, that is a design question

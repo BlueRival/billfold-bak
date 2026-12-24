@@ -5,7 +5,8 @@ A host application passes a connector and its settings to `billfold.connect` and
 accounting system. Through the handle it reads and writes accounts, contacts, invoices, bills, payments, journals
 and financial reports through one set of types, whichever system is behind the handle.
 
-- Core is the npm package `billfold`, with `package.json` and `src/` at the root of the repo.
+- Core is the npm package `@billfold/core`, with `package.json` and `src/` at the root of the repo.
+- The npm package `billfold`, in `pointer/`, only points to `@billfold/core`. Nothing here imports it.
 - Core holds everything that is the same for every accounting system.
 - Each connector is its own npm package, `@billfold/<id>` (for example `@billfold/xero`), in its own repository,
   `BlueRival/billfold-<id>-connector`; until it moves there, in `connectors/<id>/`. It is

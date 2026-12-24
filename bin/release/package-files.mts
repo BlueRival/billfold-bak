@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { parseWith } from './parse.mts';
-import { CORE, type Package } from './packages.mts';
+import { CORE, POINTER, type Package } from './packages.mts';
 
 const LOCK = 'package-lock.json';
 
@@ -35,12 +35,17 @@ function lockKey(pkg: Package): string {
   return pkg.directory === CORE.directory ? '' : pkg.directory;
 }
 
-/** The text of a package-lock.json with the version of one package changed. */
+/** The text of a package-lock.json with the version of one package changed. It does not hold billfold. */
 export function lockWithVersion(
   lock: string,
   pkg: Package,
   version: string,
 ): string {
+  // It is no workspace, so the lock does not hold it: npm would fetch the core it depends on
+  // from the registry, beside the core of this repository.
+  if (pkg.directory === POINTER.directory) {
+    return lock;
+  }
   const fields = parseWith(
     lockSchema,
     JSON.parse(lock),

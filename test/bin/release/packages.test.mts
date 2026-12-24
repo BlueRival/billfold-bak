@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   CORE,
+  POINTER,
   connector,
   packageOfPath,
   packageOfTag,
@@ -16,6 +17,7 @@ describe('packageOfPath', () => {
     ['connectors/quickbooks/src/index.ts', QUICKBOOKS],
     ['test/connectors/quickbooks/aging.test.ts', QUICKBOOKS],
     ['test/live/quickbooks/reports.test.ts', QUICKBOOKS],
+    ['pointer/lib/index.js', POINTER],
     ['src/index.ts', CORE],
     ['test/live/record.ts', CORE],
     ['connectors/README.md', CORE],
@@ -26,9 +28,10 @@ describe('packageOfPath', () => {
 });
 
 describe('packagesOfPaths', () => {
-  it('names each package once, core first, then the connectors by id', () => {
+  it('names each package once, core and billfold first, then the connectors by id', () => {
     const paths = [
       'connectors/xero/src/a.ts',
+      'pointer/package.json',
       'src/a.ts',
       'connectors/quickbooks/src/a.ts',
       'test/connectors/xero/a.test.ts',
@@ -37,6 +40,7 @@ describe('packagesOfPaths', () => {
 
     assert.deepEqual(packagesOfPaths(paths), [
       CORE,
+      POINTER,
       QUICKBOOKS,
       connector('xero'),
     ]);
@@ -50,6 +54,7 @@ describe('packagesOfPaths', () => {
 describe('tagOf and packageOfTag', () => {
   it.each([
     ['v1.2.3', CORE],
+    ['billfold-v0.0.2', POINTER],
     ['quickbooks-v0.0.2', QUICKBOOKS],
     ['quickbooks-desktop-v10.0.0', connector('quickbooks-desktop')],
   ])(

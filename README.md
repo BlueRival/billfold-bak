@@ -5,8 +5,8 @@
 [![CI](https://github.com/BlueRival/billfold/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BlueRival/billfold/actions/workflows/ci.yml)
 [![Security](https://github.com/BlueRival/billfold/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/BlueRival/billfold/actions/workflows/security.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/BlueRival/billfold/badge)](https://scorecard.dev/viewer/?uri=github.com/BlueRival/billfold)
-[![npm](https://img.shields.io/npm/v/billfold)](https://www.npmjs.com/package/billfold)
-[![Socket Badge](https://badge.socket.dev/npm/package/billfold)](https://badge.socket.dev/npm/package/billfold)
+[![npm](https://img.shields.io/npm/v/@billfold/core)](https://www.npmjs.com/package/@billfold/core)
+[![Socket Badge](https://badge.socket.dev/npm/package/@billfold/core)](https://badge.socket.dev/npm/package/@billfold/core)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BlueRival/billfold/blob/main/LICENSE)
 
 **One TypeScript interface for many online accounting systems.**
@@ -34,7 +34,7 @@ affiliated with or endorsed by any of these vendors.
 ## Install
 
 ```sh
-npm install billfold
+npm install @billfold/core
 ```
 
 Node.js 22.18.0 or newer. Works with `import` and with `require`.
@@ -44,7 +44,7 @@ Node.js 22.18.0 or newer. Works with `import` and with `require`.
 Amounts are whole numbers of the currency's smallest unit, so totals never drift by a cent:
 
 ```typescript
-import { fromMinorUnits, toMinorUnits } from 'billfold';
+import { fromMinorUnits, toMinorUnits } from '@billfold/core';
 
 toMinorUnits('19.99', 'USD'); // { ok: true, value: 1999 }
 fromMinorUnits(1999, 'USD'); // { ok: true, value: '19.99' }
@@ -62,7 +62,7 @@ toMinorUnits('19.99', 'JPY').ok; // false: yen have no cents
 | `createLimiter`                                | Makes a limiter that handles of one account or one app share.                     |
 | `toMinorUnits`, `fromMinorUnits`               | Turn a decimal amount into a whole number of minor units, and back.               |
 | `LocalDate`, `Invoice`, `Contact` and the rest | zod schemas of the unified model. Each type is `z.infer` of its schema.           |
-| `billfold/connector`                           | What a connector package is written against.                                      |
+| `@billfold/core/connector`                     | What a connector package is written against.                                      |
 
 ## Links
 
