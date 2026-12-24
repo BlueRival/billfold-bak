@@ -67,7 +67,12 @@ Default limits below are starting values in each adapter. The `limits` argument 
   `TxnTaxCodeRef` on most TAX documents; bills, expenses and vendor credits are all NON; journal lines, items and
   accounts carry no tax code. Of the sales lines of items that are not `Taxable`, 31 were NON and 7 TAX, so `Taxable`
   is the item's default, not a rule for its lines.
-- Unsettled until a company outside the US is available: the codes items, lines and journal lines name there.
+- Tax codes outside the US (sandbox companies in the UK and Canada, 2026-12-23, billfold#144 and #224): items, lines and
+  journal lines name codes of the company's own list, by number, and there are no pseudo codes in it. A line without a
+  tax code still comes back as NON, and is read without a tax rate; `GlobalTaxCalculation` on the document tells that it
+  is not a US one. An item without a code has none; `SalesTaxIncluded`, which no US item has, tells the same. A UK
+  reverse charge code holds the rates 20 and -20 for purchases and is read as 0 percent. A journal line with tax has the
+  amount without tax in `Amount` and the tax in `TaxAmount` (#226).
 - Concurrency: `SyncToken` maps to `version`; `optimisticConcurrency: true`. Updates are sparse updates.
 - Reports: native trial balance, profit and loss and balance sheet, on the accrual and cash basis, and native aged
   receivables and payables for any day (AgedReceivables and AgedPayables with `report_date` and
