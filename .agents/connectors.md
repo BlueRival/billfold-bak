@@ -551,8 +551,7 @@ Default limits below are starting values in each adapter. The `limits` argument 
 Each candidate gets research notes in `vendors/` and a section here before its connector is planned. Sources found so
 far, to be confirmed in that research:
 
-- Sage Accounting (Sage Business Cloud Accounting): REST API v3.1, one host for every region, OAuth 2.0 with expiring
-  refresh tokens. https://developer.sage.com/accounting/guides/concepts/overview
+- Sage Accounting: researched, see section 7.5.
 - Microsoft Dynamics 365 Business Central: researched, see section 7.1.
 - MYOB Business: researched, see section 7.2.
 - FreeAgent: researched, see section 7.3.
@@ -685,3 +684,28 @@ far, to be confirmed in that research:
   says 600 seconds access, 30 days refresh, with rotation); rate limit numbers; the error body; the date format; how
   a payment is applied to an invoice; webhook topics and payload; attachment size limit; sandbox cost and lead time.
   These need the knowledge base read in a browser, or a sandbox call.
+
+### 7.5 Sage Accounting (`sage-accounting`)
+
+- Notes: `vendors/sage-accounting.md`. A different product from Sage Intacct (section 3).
+- First adapter: `v3.1`, the path version. Host `https://api.accounting.sage.com/v3.1`.
+- Markets: Canada, United Kingdom and Ireland. Not the US.
+- Auth: OAuth 2.0 authorization code. Access token five minutes; the refresh token lives 31 days and rotates on every
+  refresh (`every_refresh`). Scope `full_access`, or `readonly`.
+- Tenancy: one sign-in reaches every business of the user. The business id is a tenant attribute and is sent in the
+  `X-Business` header on every call; without it the vendor picks a business.
+- Contacts: one record with customer and vendor types: `contactRoles: combined`.
+- Objects: ledger accounts, contacts, sales invoices, sales credit notes, purchase invoices, purchase credit notes,
+  contact payments and refunds, allocations, journals (create and delete, no update), tax rates, financial settings.
+  A line's tax amount is computed by the caller, so the connector computes it from the tax rate.
+- Sync: `updated_or_created_since` on every list. `deleted_since` covers contacts, documents, payments and journals, not
+  accounts and tax rates. `best_effort` until a trial business shows it is complete.
+- Reports: native trial balance. General ledger from ledger entries. Core computes the others.
+- Limits: 1,296,000 requests a day and 150 at the same time, per app. Page size at most 200. A page past the end repeats
+  the last page: the loop ends on `$next`.
+- Create with a key: `idempotency_id`, honored for 7 days (#183).
+- Sandbox access, for the owner: there is no sandbox. A 30-day trial business (United Kingdom only), extended by 12
+  months through a form, and an app in the developer site. The cost is not stated.
+- Unsettled: account type values and their mapping to classes; the headers of a 429; whether the base currency can
+  change; how a deleted ledger entry shows in a sync; whether purchase documents can be drafts; the sign of credit note
+  amounts; exchange rate direction (`exchange_rate` and `inverse_exchange_rate`).
