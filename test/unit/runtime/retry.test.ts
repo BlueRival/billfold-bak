@@ -38,8 +38,8 @@ describe('retryDelay', () => {
     ).toBeUndefined();
   });
 
-  it('never waits longer than 30 seconds by its own choice', () => {
-    assert(
+  it('never waits longer than 30 seconds by its own choice', async () => {
+    await assert(
       property(
         integer({ min: 1, max: 3 }),
         double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),

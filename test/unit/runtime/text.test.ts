@@ -9,8 +9,8 @@ const values = jsonValue({ stringUnit: 'binary' }).filter(
 );
 
 describe('pack and unpack', () => {
-  it('give back any value of JSON, through text that a URL can hold', () => {
-    assert(
+  it('give back any value of JSON, through text that a URL can hold', async () => {
+    await assert(
       property(values, value => {
         const text = JSON.stringify(value);
         const packed = pack(z.json().parse(JSON.parse(text)));
