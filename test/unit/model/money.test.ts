@@ -101,9 +101,9 @@ describe('fromMinorUnits', () => {
     });
   });
 
-  it('gives back every amount unchanged, with 0, 2, 3 and 4 digits', () => {
+  it('gives back every amount unchanged, with 0, 2, 3 and 4 digits', async () => {
     const code = constantFrom('JPY', 'USD', 'BHD', 'CLF');
-    assert(
+    await assert(
       property(maxSafeInteger(), code, (minor, name) => {
         const text = fromMinorUnits(minor, currency(name));
         const back = text.ok ? toMinorUnits(text.value, currency(name)) : text;
