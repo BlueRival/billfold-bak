@@ -56,6 +56,8 @@ Default limits below are starting values in each adapter. The `limits` argument 
   the tax just before it, in the order of `TaxOrder`; one charged `TaxOnAmountPlusTax` on the amount and the tax just
   before it. Earlier taxes do not count: on an invoice of 100, 13 and 10 percent on the amount and then 5 percent on
   amount plus tax gave 5.50, which is 5 percent of 110. Each tax is rounded to the cent on the document.
+- A document kept as `TaxInclusive` whose lines have no `TaxInclusiveAmt` is read as tax exclusive (#244). QuickBooks takes
+  one: `Amount` is without tax there, and the tax is added to it (Canadian sandbox company, 2026-12-24).
 - Unsettled until a company with such codes is available: whether the plain TaxCode query ever answers with
   inactive codes (the connector filters them by `Active` either way; the sandbox company has none, and a TaxCode
   cannot be made inactive through the API).
