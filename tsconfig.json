@@ -31,8 +31,8 @@
     // A connector imports core by its package names, as a host does. Here they are core's own
     // source, so a connector is checked and tested against the core beside it.
     "paths": {
-      "@billfold/core": ["./src/index.ts"],
-      "@billfold/core/connector": ["./src/connector.ts"]
+      "@billfold/server": ["./src/index.ts"],
+      "@billfold/server/connector": ["./src/connector.ts"]
     }
   },
   "include": [

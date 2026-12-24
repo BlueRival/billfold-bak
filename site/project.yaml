@@ -2,7 +2,7 @@ schema: 2
 name: billfold
 type: npm-package
 released: false
-package: '@billfold/core'
+package: '@billfold/server'
 categories: [accounting, apis]
 mascot: emperor-penguin
 tag_line: billfold is a TypeScript library that unifies access to accounting system providers, such as QuickBooks Online and Xero.
@@ -23,11 +23,11 @@ badges:
     picture: https://api.scorecard.dev/projects/github.com/BlueRival/billfold/badge
     href: https://scorecard.dev/viewer/?uri=github.com/BlueRival/billfold
   - text: 'npm'
-    picture: https://img.shields.io/npm/v/@billfold/core
-    href: https://www.npmjs.com/package/@billfold/core
+    picture: https://img.shields.io/npm/v/@billfold/server
+    href: https://www.npmjs.com/package/@billfold/server
   - text: 'Socket Badge'
-    picture: https://badge.socket.dev/npm/package/@billfold/core
-    href: https://badge.socket.dev/npm/package/@billfold/core
+    picture: https://badge.socket.dev/npm/package/@billfold/server
+    href: https://badge.socket.dev/npm/package/@billfold/server
   - text: 'License: MIT'
     picture: https://img.shields.io/badge/license-MIT-blue.svg
     href: https://github.com/BlueRival/billfold/blob/main/LICENSE

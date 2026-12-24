@@ -8,9 +8,9 @@ const source = (file: string): string =>
 // as in tsconfig.json.
 export const resolve = {
   alias: [
-    { find: /^@billfold\/core$/u, replacement: source('index.ts') },
+    { find: /^@billfold\/server$/u, replacement: source('index.ts') },
     {
-      find: /^@billfold\/core\/connector$/u,
+      find: /^@billfold\/server\/connector$/u,
       replacement: source('connector.ts'),
     },
   ],

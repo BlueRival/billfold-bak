@@ -122,7 +122,7 @@ function coreEntries(): readonly string[] {
 function sameValues(entries: readonly string[]): string {
   const checks = entries.map(
     entry =>
-      `assert.equal(require('billfold${entry}'), require('@billfold/core${entry}'));\n`,
+      `assert.equal(require('billfold${entry}'), require('@billfold/server${entry}'));\n`,
   );
   return `const assert = require('node:assert/strict');\n${checks.join('')}`;
 }
@@ -134,7 +134,7 @@ function sameTypes(entries: readonly string[]): string {
       const at = String(index);
       return (
         `import * as pointer${at} from 'billfold${entry}';\n` +
-        `import * as core${at} from '@billfold/core${entry}';\n` +
+        `import * as core${at} from '@billfold/server${entry}';\n` +
         `export const same${at}: typeof core${at} = pointer${at};\n`
       );
     })

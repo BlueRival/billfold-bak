@@ -49,13 +49,13 @@ const strict: Rule = {
 };
 
 const CONNECTOR_IMPORT =
-  "A connector imports only '@billfold/core', '@billfold/core/connector', 'zod' and its own files in src.";
+  "A connector imports only '@billfold/server', '@billfold/server/connector', 'zod' and its own files in src.";
 
 // The source folder of a connector, and the packages its sources may name.
 const CONNECTOR_SOURCE = /^(?<src>(?:.*\/)?connectors\/[^/]+\/src)\//u;
 const CONNECTOR_PACKAGES = new Set([
-  '@billfold/core',
-  '@billfold/core/connector',
+  '@billfold/server',
+  '@billfold/server/connector',
   'zod',
 ]);
 

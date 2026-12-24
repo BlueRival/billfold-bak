@@ -2,7 +2,7 @@
 // lint/must-not-compile.mts checks that the compiler reports an error on each such line and
 // on no other. It is type checked, never run.
 
-import { LocalDate } from '@billfold/core';
+import { LocalDate } from '@billfold/server';
 import type {
   ContactUpdate,
   CurrencyCode,
@@ -10,7 +10,7 @@ import type {
   Page,
   PaymentCreate,
   Result,
-} from '@billfold/core';
+} from '@billfold/server';
 
 export const checked: LocalDate = LocalDate.parse('2026-12-13');
 

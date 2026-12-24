@@ -4,7 +4,7 @@ Billfold keeps every amount as a whole number of the currency's smallest unit, s
 amount the currency cannot hold is refused, not rounded.
 
 ```javascript Example of billfold
-import { fromMinorUnits, toMinorUnits } from '@billfold/core';
+import { fromMinorUnits, toMinorUnits } from '@billfold/server';
 
 const price = toMinorUnits('19.99', 'USD');
 console.log(price);

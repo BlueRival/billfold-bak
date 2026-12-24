@@ -1,1 +1,1 @@
-export * from '@billfold/core/testkit';
+export * from '@billfold/server/testkit';

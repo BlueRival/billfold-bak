@@ -1,5 +1,5 @@
 Billfold is in development. The core is built, and the first connectors, for QuickBooks Online and Xero, are being
-built. Test releases of the core are on [npm](https://www.npmjs.com/package/@billfold/core); the connectors are not on npm
+built. Test releases of the core are on [npm](https://www.npmjs.com/package/@billfold/server); the connectors are not on npm
 yet.
 
 ## Overview {#points}

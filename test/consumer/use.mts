@@ -9,7 +9,7 @@ import {
   fromMinorUnits,
   startSignIn,
   toMinorUnits,
-} from '@billfold/core';
+} from '@billfold/server';
 import type {
   BillfoldError,
   Connection,
@@ -21,16 +21,16 @@ import type {
   Report,
   Result,
   SavedCredentials,
-} from '@billfold/core';
-import { ConnectorManifest, encodeCursor } from '@billfold/core/connector';
-import type { Classifier } from '@billfold/core/connector';
+} from '@billfold/server';
+import { ConnectorManifest, encodeCursor } from '@billfold/server/connector';
+import type { Classifier } from '@billfold/server/connector';
 import {
   FakeClock,
   mockFetch,
   runClientSuite,
   runConnectorContract,
-} from '@billfold/core/testkit';
-import type { ConnectorContractSetup } from '@billfold/core/testkit';
+} from '@billfold/server/testkit';
+import type { ConnectorContractSetup } from '@billfold/server/testkit';
 
 // The text and the numbers of a record are plain strings and numbers to a reader.
 const date: LocalDate = LocalDate.parse('2026-12-13');

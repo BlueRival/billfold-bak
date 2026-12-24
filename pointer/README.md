@@ -1,18 +1,18 @@
 # billfold
 
-This package points to [`@billfold/core`](https://www.npmjs.com/package/@billfold/core) and has no code of its own. It
-gives you everything that `@billfold/core` exports, under the same three entry points:
+This package points to [`@billfold/server`](https://www.npmjs.com/package/@billfold/server) and has no code of its own. It
+gives you everything that `@billfold/server` exports, under the same three entry points:
 
-| Import               | The same as                |
-| -------------------- | -------------------------- |
-| `billfold`           | `@billfold/core`           |
-| `billfold/connector` | `@billfold/core/connector` |
-| `billfold/testkit`   | `@billfold/core/testkit`   |
+| Import               | The same as                  |
+| -------------------- | ---------------------------- |
+| `billfold`           | `@billfold/server`           |
+| `billfold/connector` | `@billfold/server/connector` |
+| `billfold/testkit`   | `@billfold/server/testkit`   |
 
-New projects install `@billfold/core` directly:
+New projects install `@billfold/server` directly:
 
 ```sh
-npm install @billfold/core
+npm install @billfold/server
 ```
 
 Home page: https://bluerival.com/oss/billfold

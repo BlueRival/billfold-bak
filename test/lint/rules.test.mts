@@ -186,16 +186,16 @@ tester.run('cognitive-complexity', rules['cognitive-complexity'], {
 
 const SOURCE = 'connectors/acme/src/v1/read.ts';
 const CONNECTOR_IMPORT =
-  "A connector imports only '@billfold/core', '@billfold/core/connector', 'zod' and its own files in src.";
+  "A connector imports only '@billfold/server', '@billfold/server/connector', 'zod' and its own files in src.";
 
 tester.run('connector-imports', rules['connector-imports'], {
   valid: [
     {
-      code: "import { ok } from '@billfold/core/connector';",
+      code: "import { ok } from '@billfold/server/connector';",
       filename: SOURCE,
     },
     {
-      code: "import type { Account } from '@billfold/core';",
+      code: "import type { Account } from '@billfold/server';",
       filename: SOURCE,
     },
     { code: "import { z } from 'zod';", filename: SOURCE },
@@ -228,7 +228,7 @@ tester.run('connector-imports', rules['connector-imports'], {
       errors: 1,
     },
     {
-      code: "export { a } from '@billfold/core/internal';",
+      code: "export { a } from '@billfold/server/internal';",
       filename: SOURCE,
       errors: 1,
     },

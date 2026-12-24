@@ -1,3 +1,3 @@
 'use strict';
 
-module.exports = require('@billfold/core');
+module.exports = require('@billfold/server');
