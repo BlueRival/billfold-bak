@@ -323,9 +323,17 @@ Default limits below are starting values in each adapter. The `limits` argument 
     `test/live/xero/reports.test.ts` (#89): on the demo company on 2026-12-20, the retained earnings of the
     balance sheet, read in one call from 1970-01-01, equalled the net income of the same years read in periods of
     365 days, and was not zero.
-  - Unsettled: transactions dated before 1970 are not in the earlier years; outside the US, the standard
-    layout groups the multi-currency system accounts into one `FXGROUPID` row that is no account, and core refuses
-    such a report as `response_invalid` (#88).
+  - Unsettled: transactions dated before 1970 are not in the earlier years.
+  - Currency gains, settled with calls on a UK demo company on 2026-12-23 (#88). Outside the US the profit and loss
+    has one row, `FXGROUPID`, for the accounts with the `SystemAccount` `BANKCURRENCYGAIN`, `REALISEDCURRENCYGAIN`
+    and `UNREALISEDCURRENCYGAIN`. It reads as an expense, so a gain is negative. The trial balance has a row for each
+    of the three. The connector splits the row with the trial balance of the last day of the period and of the end of
+    each financial year before it, less the one of the day before the period starts, and stops at a trial balance
+    without rows, which is before the first transaction. In seven periods the parts came to the row to the cent. A
+    difference of more than two minor units for each financial year is `response_invalid`; that allowance for
+    rounding is a guess, no such difference was seen.
+  - So a period with that row takes one more call for each financial year it touches, and the trial balance one more
+    for each earlier year with transactions. The profit and loss needs `accounting.reports.trialbalance` too.
 - Native balance sheet, decided 2026-12-20 (#91):
   - Xero's `Reports/BalanceSheet` is for the end of the month of the date given (reports page: "Returns a balance
     sheet for the end of the month of the specified date"), so it cannot answer for any day. The balance sheet is
