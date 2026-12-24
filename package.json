@@ -1,6 +1,6 @@
 {
   "name": "billfold",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "One TypeScript interface for many online accounting systems. Test release: no connectors yet.",
   "keywords": [
     "accounting",
