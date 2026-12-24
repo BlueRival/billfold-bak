@@ -158,8 +158,10 @@ Default limits below are starting values in each adapter. The `limits` argument 
   address cannot be removed (`ShipAddr: null` is ignored and `{}` leaves the old Id and Line1). A vendor's AcctNum is
   `accountNumber`. A vendor's TaxIdentifier reads back masked (all but the last four characters are X), so it is not
   `taxNumber`: `taxNumber` is listed as not readable and is not written.
-- Unsettled until a multicurrency company is available: whether to send CurrencyRef on create (it cannot change after
-  it is set).
+- The currency of a contact (sandbox companies in the US, the UK and Canada, 2026-12-23, billfold#225): CurrencyRef is
+  honored on create, also for a currency the company has not used before; without it the contact gets the home
+  currency. A company without multicurrency accepts its home currency only and refuses another with 6000. CurrencyRef on
+  update is ignored without an error, so `currency` is create-only.
 
 - Sandbox findings of 2026-12-19 (#7, #43, #45):
   - Change Data Capture leaves out a change made in the second `changedSince` names, so the connector sends it one
