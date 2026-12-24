@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.8 - 2026-12-24
+
+- Internal: a failed publish shows npm's reason.
+
 ## 0.0.7 - 2026-12-24
 
 - Internal: the live tests record the times of their requests and answers.
