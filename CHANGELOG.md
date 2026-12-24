@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.25 - 2026-12-24
+
+- The client suite no longer writes a line for an item without an account, where another item has one.
+
 ## 0.0.24 - 2026-12-24
 
 - QuickBooks: a tax inclusive document without inclusive line amounts no longer stops the list it is in.

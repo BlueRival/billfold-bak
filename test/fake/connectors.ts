@@ -294,7 +294,13 @@ function seed(books: FakeBooks): FakeSystem['ids'] {
     type: 'service',
     sales: { unitPrice: '10', accountId: income },
   });
-  // The newest item is counted, and the fake refuses a line of it.
+  // This item names no account to sell it on, and the mock refuses a line of it.
+  add('item', {
+    name: 'Voucher',
+    type: 'service',
+    sales: { unitPrice: '10' },
+  });
+  // The newest item is counted, and the mock refuses a line of it.
   add('item', {
     name: 'Stock',
     type: 'inventory',
