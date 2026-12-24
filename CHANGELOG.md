@@ -1,5 +1,9 @@
 # Change log
 
+## 0.0.10 - 2026-12-24
+
+- Core is now the npm package `@billfold/server`. Install it and import from it. The package `billfold` still works: it gives you everything from `@billfold/server`.
+
 ## 0.0.9 - 2026-12-24
 
 - Internal: built and checked with TypeScript 7.1.2. change_scope: revision Closes #180
